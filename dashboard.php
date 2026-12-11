@@ -1,5 +1,5 @@
 <?php
-/** Admin dashboard: webhook URL, settings, test simulator and logs. */
+/** Admin dashboard: one tab per project (website / client) with its own webhook URL, settings, test and logs. */
 declare(strict_types=1);
 
 define('APP', true);
@@ -18,13 +18,18 @@ function flash(string $type, string $message): void
     $_SESSION['flash'] = [$type, $message];
 }
 
-function save_settings(): void
+function save_settings(int $id): void
 {
+    $name     = mb_substr(post('name'), 0, 60);
     $pixel    = post('pixel_id');
     $currency = strtoupper(post('currency'));
-    $testCode = post('test_event_code');
     $source   = post('action_source');
 
+    if ($name === '') {
+        flash('error', 'Project name cannot be empty. Nothing was saved.');
+
+        return;
+    }
     if ($pixel !== '' && !ctype_digit($pixel)) {
         flash('error', 'Pixel ID must contain digits only. Nothing was saved.');
 
@@ -35,26 +40,29 @@ function save_settings(): void
 
         return;
     }
-    set_setting('pixel_id', $pixel);
-    set_setting('currency', $currency);
-    set_setting('test_event_code', $testCode);
-    set_setting('action_source', in_array($source, ['website', 'system_generated', 'other'], true) ? $source : 'website');
-
+    $fields = [
+        'name'            => $name,
+        'pixel_id'        => $pixel,
+        'currency'        => $currency,
+        'test_event_code' => post('test_event_code'),
+        'action_source'   => in_array($source, ['website', 'system_generated', 'other'], true) ? $source : 'website',
+    ];
     // Secret fields are never printed back: empty means "keep the saved value".
     foreach (['access_token', 'cashfree_secret'] as $key) {
         if (isset($_POST['clear_' . $key])) {
-            set_setting($key, '');
+            $fields[$key] = '';
         } elseif (post($key) !== '') {
-            set_setting($key, post($key));
+            $fields[$key] = post($key);
         }
     }
+    update_project($id, $fields);
     flash('ok', 'Settings saved.');
 }
 
-/** Send a realistic Payment Form webhook to our own webhook.php over HTTP. */
-function run_simulator(): void
+/** Send a realistic Payment Form webhook to this project's own webhook URL. */
+function run_simulator(array $project): void
 {
-    if (setting('test_event_code') === '' && !isset($_POST['send_live'])) {
+    if ($project['test_event_code'] === '' && !isset($_POST['send_live'])) {
         flash('error', 'Add a Meta Test Event Code first, or tick the box to send a real (live) test purchase.');
 
         return;
@@ -65,7 +73,7 @@ function run_simulator(): void
             'form'  => [
                 'form_id'       => 'test-form',
                 'form_url'      => 'https://payments.cashfree.com/forms/test-form',
-                'form_currency' => setting('currency', 'INR'),
+                'form_currency' => $project['currency'],
             ],
             'order' => [
                 'order_amount'     => 499.00,
@@ -87,14 +95,14 @@ function run_simulator(): void
         'Content-Type: application/json',
         'X-Simulator-Signature: ' . hash_hmac('sha256', $raw, setting('app_key')),
     ];
-    if (setting('cashfree_secret') !== '') {
+    if ($project['cashfree_secret'] !== '') {
         $timestamp = (string) (time() * 1000);
         $headers[] = 'x-webhook-timestamp: ' . $timestamp;
-        $headers[] = 'x-webhook-signature: ' . cashfree_signature($raw, $timestamp, setting('cashfree_secret'));
+        $headers[] = 'x-webhook-signature: ' . cashfree_signature($raw, $timestamp, (string) $project['cashfree_secret']);
     }
 
     session_write_close(); // do not hold the session lock during the HTTP call
-    $ch = curl_init(webhook_url());
+    $ch = curl_init(webhook_url($project));
     curl_setopt_array($ch, [
         CURLOPT_POST           => true,
         CURLOPT_POSTFIELDS     => $raw,
@@ -119,33 +127,57 @@ function run_simulator(): void
     }
 }
 
+// Which project is open. An unknown id falls back to the first project.
+$requested = (int) ($_POST['p'] ?? $_GET['p'] ?? 0);
+$current   = project($requested) ?? projects()[0];
+$pid       = (int) $current['id'];
+
 if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
     csrf_check();
+    $goto = $pid;
     switch (post('action')) {
+        case 'new_project':
+            $name = mb_substr(post('name'), 0, 60);
+            if ($name === '') {
+                flash('error', 'Give the project a name, for example the website or client name.');
+            } else {
+                $goto = create_project($name);
+                flash('ok', 'Project created. Copy its webhook URL into Cashfree, then add its Pixel ID and token.');
+            }
+            break;
         case 'save':
-            save_settings();
+            save_settings($pid);
             break;
         case 'regenerate':
-            set_setting('webhook_token', bin2hex(random_bytes(24)));
+            regenerate_token($pid);
             flash('ok', 'New token created. Update the webhook URL in Cashfree now; the old URL no longer works.');
             break;
         case 'test':
-            run_simulator();
+            run_simulator($current);
             break;
         case 'retry':
-            $stmt = db()->prepare("SELECT id FROM webhook_logs WHERE id = ? AND status IN ('failed', 'received')");
-            $stmt->execute([(int) post('id')]);
+            $stmt = db()->prepare("SELECT id FROM webhook_logs WHERE id = ? AND project_id = ? AND status IN ('failed', 'received')");
+            $stmt->execute([(int) post('id'), $pid]);
             if ($id = $stmt->fetchColumn()) {
                 $result = process_log((int) $id);
                 flash($result['status'] === 'success' ? 'ok' : 'error', $result['message']);
             }
             break;
         case 'clear_logs':
-            db()->exec('DELETE FROM webhook_logs');
+            db()->prepare('DELETE FROM webhook_logs WHERE project_id = ?')->execute([$pid]);
             flash('ok', 'Logs cleared.');
             break;
+        case 'delete_project':
+            if (count(projects()) > 1) {
+                delete_project($pid);
+                $goto = (int) projects()[0]['id'];
+                flash('ok', 'Project "' . $current['name'] . '" deleted.');
+            } else {
+                flash('error', 'You need at least one project.');
+            }
+            break;
     }
-    header('Location: dashboard.php');
+    header('Location: dashboard.php?p=' . $goto);
     exit;
 }
 
@@ -153,7 +185,21 @@ $flash      = $_SESSION['flash'] ?? null;
 $testResult = $_SESSION['test_result'] ?? null;
 unset($_SESSION['flash'], $_SESSION['test_result']);
 
-$logs = db()->query('SELECT * FROM webhook_logs ORDER BY id DESC LIMIT 50')->fetchAll();
+$allProjects = projects();
+$logs        = db()->prepare('SELECT * FROM webhook_logs WHERE project_id = ? ORDER BY id DESC LIMIT 50');
+$logs->execute([$pid]);
+$logs = $logs->fetchAll();
+
+// Small numbers on each project tab: purchases sent today, and failures in the last 7 days.
+$stats = [];
+$since = db()->prepare("SELECT project_id,
+    SUM(CASE WHEN status = 'success' AND received_at >= ? AND source = 'cashfree' THEN 1 ELSE 0 END) AS ok_today,
+    SUM(CASE WHEN status IN ('failed', 'rejected') AND received_at >= ? AND source = 'cashfree' THEN 1 ELSE 0 END) AS bad_week
+    FROM webhook_logs GROUP BY project_id");
+$since->execute([strtotime('today'), time() - 7 * 86400]);
+foreach ($since->fetchAll() as $row) {
+    $stats[(int) $row['project_id']] = $row;
+}
 
 $pretty = static function (?string $json): string {
     if ($json === null || $json === '') {
@@ -179,7 +225,9 @@ $btn   = 'rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white ho
 $btn2  = 'rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold hover:bg-slate-50';
 $pre   = 'max-h-72 overflow-auto rounded-lg bg-slate-900 p-3 text-xs text-slate-100';
 
-page_header('Dashboard');
+$hidden = csrf_field() . '<input type="hidden" name="p" value="' . $pid . '">';
+
+page_header($current['name'] . ' · Dashboard');
 ?>
 <header class="border-b bg-white">
   <div class="mx-auto flex max-w-5xl items-center justify-between px-4 py-3">
@@ -189,22 +237,47 @@ page_header('Dashboard');
 </header>
 
 <main class="mx-auto max-w-5xl space-y-6 px-4 py-6">
+  <nav class="flex flex-wrap items-center gap-2" aria-label="Projects">
+    <?php foreach ($allProjects as $item): $active = (int) $item['id'] === $pid; $st = $stats[(int) $item['id']] ?? null; ?>
+      <a href="dashboard.php?p=<?= (int) $item['id'] ?>"
+         class="flex items-center gap-2 rounded-full border px-4 py-2 text-sm font-semibold <?= $active ? 'border-indigo-600 bg-indigo-600 text-white' : 'border-slate-300 bg-white hover:bg-slate-50' ?>">
+        <?= e($item['name']) ?>
+        <?php if ($st && (int) $st['ok_today'] > 0): ?>
+          <span class="rounded-full bg-green-100 px-2 text-xs text-green-800" title="Purchases sent today"><?= (int) $st['ok_today'] ?> today</span>
+        <?php endif; ?>
+        <?php if ($st && (int) $st['bad_week'] > 0): ?>
+          <span class="rounded-full bg-red-100 px-2 text-xs text-red-800" title="Failed in the last 7 days"><?= (int) $st['bad_week'] ?> failed</span>
+        <?php endif; ?>
+      </a>
+    <?php endforeach; ?>
+    <details class="relative">
+      <summary class="cursor-pointer rounded-full border border-dashed border-indigo-400 px-4 py-2 text-sm font-semibold text-indigo-700 hover:bg-indigo-50">+ New project</summary>
+      <form method="post" class="absolute left-0 z-10 mt-2 w-72 space-y-2 rounded-xl border bg-white p-4 shadow-lg">
+        <?= $hidden ?><input type="hidden" name="action" value="new_project">
+        <label class="block text-sm font-medium">Website or client name
+          <input class="<?= $input ?>" name="name" maxlength="60" required placeholder="e.g. Sharma Coaching">
+        </label>
+        <button class="<?= $btn ?>">Create project</button>
+      </form>
+    </details>
+  </nav>
+
   <?php if ($flash): ?>
     <p class="rounded-lg px-4 py-3 text-sm <?= $flash[0] === 'ok' ? 'bg-green-50 text-green-800' : 'bg-red-50 text-red-800' ?>"><?= e($flash[1]) ?></p>
   <?php endif; ?>
-  <?php if (setting('test_event_code') !== ''): ?>
-    <p class="rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-900"><strong>Test mode is ON.</strong> Real purchases are also sent with the Test Event Code. Remove it after testing.</p>
+  <?php if ($current['test_event_code'] !== ''): ?>
+    <p class="rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-900"><strong>Test mode is ON for this project.</strong> Real purchases are also sent with the Test Event Code. Remove it after testing.</p>
   <?php endif; ?>
 
   <section class="<?= $card ?>">
-    <h2 class="font-semibold">1. Webhook URL</h2>
-    <p class="mb-3 text-sm text-slate-500">Paste this in your Cashfree Payment Form webhook settings. Keep it private.</p>
+    <h2 class="font-semibold">1. Webhook URL <span class="text-sm font-normal text-slate-500">for <?= e($current['name']) ?></span></h2>
+    <p class="mb-3 text-sm text-slate-500">Paste this in this client's Cashfree webhook settings. Every project has its own URL. Keep it private.</p>
     <div class="flex flex-col gap-2 sm:flex-row">
-      <input id="webhook-url" class="<?= $input ?> mt-0 font-mono" readonly value="<?= e(webhook_url()) ?>">
+      <input id="webhook-url" class="<?= $input ?> mt-0 font-mono" readonly value="<?= e(webhook_url($current)) ?>">
       <button type="button" id="copy-btn" class="<?= $btn ?> whitespace-nowrap">Copy URL</button>
     </div>
     <form method="post" class="mt-3" data-confirm="Create a new token? The current webhook URL will stop working.">
-      <?= csrf_field() ?><input type="hidden" name="action" value="regenerate">
+      <?= $hidden ?><input type="hidden" name="action" value="regenerate">
       <button class="<?= $btn2 ?>">Regenerate Secret Token</button>
     </form>
   </section>
@@ -212,14 +285,17 @@ page_header('Dashboard');
   <section class="<?= $card ?>">
     <h2 class="mb-3 font-semibold">2. Settings</h2>
     <form method="post" class="grid gap-4 sm:grid-cols-2" autocomplete="off">
-      <?= csrf_field() ?><input type="hidden" name="action" value="save">
+      <?= $hidden ?><input type="hidden" name="action" value="save">
+      <label class="block text-sm font-medium sm:col-span-2">Project name
+        <input class="<?= $input ?>" name="name" maxlength="60" required value="<?= e($current['name']) ?>">
+      </label>
       <label class="block text-sm font-medium">Meta Pixel ID
-        <input class="<?= $input ?>" name="pixel_id" inputmode="numeric" value="<?= e(setting('pixel_id')) ?>">
+        <input class="<?= $input ?>" name="pixel_id" inputmode="numeric" value="<?= e($current['pixel_id']) ?>">
       </label>
       <label class="block text-sm font-medium">Default Currency
-        <input class="<?= $input ?>" name="currency" maxlength="3" value="<?= e(setting('currency', 'INR')) ?>">
+        <input class="<?= $input ?>" name="currency" maxlength="3" value="<?= e($current['currency']) ?>">
       </label>
-      <?php foreach (['access_token' => 'Conversions API Access Token', 'cashfree_secret' => 'Cashfree Secret Key (optional)'] as $key => $label): $saved = setting($key) !== ''; ?>
+      <?php foreach (['access_token' => 'Conversions API Access Token', 'cashfree_secret' => 'Cashfree Secret Key (optional)'] as $key => $label): $saved = $current[$key] !== ''; ?>
         <div class="text-sm">
           <label class="block font-medium"><?= e($label) ?>
             <input class="<?= $input ?>" type="password" name="<?= $key ?>" autocomplete="new-password"
@@ -231,12 +307,12 @@ page_header('Dashboard');
         </div>
       <?php endforeach; ?>
       <label class="block text-sm font-medium">Meta Test Event Code (optional)
-        <input class="<?= $input ?>" name="test_event_code" placeholder="TEST12345" value="<?= e(setting('test_event_code')) ?>">
+        <input class="<?= $input ?>" name="test_event_code" placeholder="TEST12345" value="<?= e($current['test_event_code']) ?>">
       </label>
       <label class="block text-sm font-medium">Action Source
         <select class="<?= $input ?>" name="action_source">
           <?php foreach (['website', 'system_generated', 'other'] as $option): ?>
-            <option <?= setting('action_source', 'website') === $option ? 'selected' : '' ?>><?= $option ?></option>
+            <option <?= $current['action_source'] === $option ? 'selected' : '' ?>><?= $option ?></option>
           <?php endforeach; ?>
         </select>
       </label>
@@ -246,11 +322,11 @@ page_header('Dashboard');
 
   <section class="<?= $card ?>">
     <h2 class="font-semibold">3. Test Webhook &amp; CAPI</h2>
-    <p class="mb-3 text-sm text-slate-500">Sends a fake ₹499 Payment Form webhook to your own webhook.php and shows Meta's reply. No money is involved.</p>
+    <p class="mb-3 text-sm text-slate-500">Sends a fake ₹499 Payment Form webhook to this project's webhook URL and shows Meta's reply. No money is involved.</p>
     <form method="post" class="space-y-2">
-      <?= csrf_field() ?><input type="hidden" name="action" value="test">
-      <?php if (setting('test_event_code') === ''): ?>
-        <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="send_live"> No test code saved: send it as a real event to my Pixel</label>
+      <?= $hidden ?><input type="hidden" name="action" value="test">
+      <?php if ($current['test_event_code'] === ''): ?>
+        <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="send_live"> No test code saved: send it as a real event to this project's Pixel</label>
       <?php endif; ?>
       <button class="<?= $btn ?>">Test Webhook &amp; CAPI</button>
     </form>
@@ -264,8 +340,8 @@ page_header('Dashboard');
       <h2 class="font-semibold">4. Webhook &amp; CAPI Logs <span class="text-sm font-normal text-slate-500">(last 50)</span></h2>
       <div class="flex items-center gap-3">
         <label class="flex items-center gap-1 text-sm"><input type="checkbox" id="auto-refresh"> Auto refresh</label>
-        <a href="dashboard.php" class="<?= $btn2 ?>">Refresh</a>
-        <form method="post" data-confirm="Delete all logs?"><?= csrf_field() ?><input type="hidden" name="action" value="clear_logs"><button class="<?= $btn2 ?>">Clear</button></form>
+        <a href="dashboard.php?p=<?= $pid ?>" class="<?= $btn2 ?>">Refresh</a>
+        <form method="post" data-confirm="Delete all logs of this project?"><?= $hidden ?><input type="hidden" name="action" value="clear_logs"><button class="<?= $btn2 ?>">Clear</button></form>
       </div>
     </div>
     <?php if (!$logs): ?>
@@ -291,12 +367,23 @@ page_header('Dashboard');
             </div>
           </details>
           <?php if ($log['status'] === 'failed' || $log['status'] === 'received'): ?>
-            <form method="post" class="mt-2"><?= csrf_field() ?><input type="hidden" name="action" value="retry"><input type="hidden" name="id" value="<?= (int) $log['id'] ?>"><button class="<?= $btn2 ?>">Retry</button></form>
+            <form method="post" class="mt-2"><?= $hidden ?><input type="hidden" name="action" value="retry"><input type="hidden" name="id" value="<?= (int) $log['id'] ?>"><button class="<?= $btn2 ?>">Retry</button></form>
           <?php endif; ?>
         </li>
       <?php endforeach; ?>
     </ul>
   </section>
+
+  <?php if (count($allProjects) > 1): ?>
+    <section class="rounded-2xl border border-red-200 bg-white p-6">
+      <h2 class="font-semibold text-red-700">Delete this project</h2>
+      <p class="mb-3 text-sm text-slate-500">Removes "<?= e($current['name']) ?>", its settings and its logs. Its webhook URL stops working. This cannot be undone.</p>
+      <form method="post" data-confirm="Delete the project &quot;<?= e($current['name']) ?>&quot; and all its logs?">
+        <?= $hidden ?><input type="hidden" name="action" value="delete_project">
+        <button class="rounded-lg border border-red-300 bg-white px-4 py-2 text-sm font-semibold text-red-700 hover:bg-red-50">Delete project</button>
+      </form>
+    </section>
+  <?php endif; ?>
 </main>
 
 <script nonce="<?= e(csp_nonce()) ?>">
@@ -321,8 +408,8 @@ auto.checked = sessionStorage.getItem('autoRefresh') === '1';
 auto.addEventListener('change', () => sessionStorage.setItem('autoRefresh', auto.checked ? '1' : '0'));
 setInterval(() => {
   // Do not reload while the user is reading a log or typing a setting.
-  const busy = document.querySelector('details[data-log][open]') || ['INPUT', 'SELECT'].includes(document.activeElement.tagName) && document.activeElement !== auto;
-  if (auto.checked && !busy) location.replace('dashboard.php');
+  const busy = document.querySelector('details[open]') || ['INPUT', 'SELECT'].includes(document.activeElement.tagName) && document.activeElement !== auto;
+  if (auto.checked && !busy) location.replace(location.href);
 }, 15000);
 </script>
 <?php

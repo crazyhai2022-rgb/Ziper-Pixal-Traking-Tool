@@ -43,8 +43,10 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
     reply(405, ['ok' => false, 'error' => 'Only POST is allowed.']);
 }
 
-$token = $_GET['token'] ?? '';
-if (!is_string($token) || !hash_equals(setting('webhook_token'), $token)) {
+// The token in the URL tells us which project (website / client) this payment belongs to.
+$token   = $_GET['token'] ?? '';
+$project = is_string($token) && $token !== '' ? project_by_token($token) : null;
+if ($project === null) {
     reply(401, ['ok' => false, 'error' => 'Invalid token.']);
 }
 
@@ -58,25 +60,25 @@ $simHeader   = (string) ($_SERVER['HTTP_X_SIMULATOR_SIGNATURE'] ?? '');
 $isSimulator = $simHeader !== '' && hash_equals(hash_hmac('sha256', $raw, setting('app_key')), $simHeader);
 $source      = $isSimulator ? 'simulator' : 'cashfree';
 
-$secret = setting('cashfree_secret');
+$secret = (string) $project['cashfree_secret'];
 if ($secret !== '') {
     $signature = (string) ($_SERVER['HTTP_X_WEBHOOK_SIGNATURE'] ?? '');
     $timestamp = (string) ($_SERVER['HTTP_X_WEBHOOK_TIMESTAMP'] ?? '');
     if ($signature === '' || !hash_equals(cashfree_signature($raw, $timestamp, $secret), $signature)) {
         $decoded = json_decode($raw, true);
-        insert_log($source, 'rejected', 'Signature check failed. Check the Cashfree Secret Key.', $raw, is_array($decoded) ? $decoded : []);
+        insert_log((int) $project['id'], $source, 'rejected', 'Signature check failed. Check the Cashfree Secret Key.', $raw, is_array($decoded) ? $decoded : []);
         reply(401, ['ok' => false, 'error' => 'Invalid signature.']);
     }
 }
 
 $payload = json_decode($raw, true);
 if (!is_array($payload)) {
-    insert_log($source, 'rejected', 'Body is not valid JSON.', $raw);
+    insert_log((int) $project['id'], $source, 'rejected', 'Body is not valid JSON.', $raw);
     reply(400, ['ok' => false, 'error' => 'Invalid JSON.']);
 }
 
 // Save first, so nothing is lost even if the Meta call crashes.
-$logId = insert_log($source, 'received', 'Waiting to be sent.', $raw, $payload);
+$logId = insert_log((int) $project['id'], $source, 'received', 'Waiting to be sent.', $raw, $payload);
 
 if ($isSimulator) {
     reply(200, ['ok' => true] + process_log($logId));

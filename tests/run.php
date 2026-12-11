@@ -95,10 +95,10 @@ function meta_calls(): array
     return is_file("$tmp/meta.log") ? array_map(fn ($l) => json_decode($l, true), file("$tmp/meta.log")) : [];
 }
 
-function webhook(array $payload, array $headers = [], ?string $token = null): array
+function webhook(array $payload, array $headers = [], ?string $token = null, int $project = 1): array
 {
     global $app;
-    $token ??= val("SELECT v FROM settings WHERE k='webhook_token'");
+    $token ??= val("SELECT webhook_token FROM projects WHERE id=$project");
 
     return http("$app/webhook.php?token=$token", json_encode($payload), array_merge(['Content-Type: application/json'], $headers));
 }
@@ -115,11 +115,11 @@ function order(string $id, string $status = 'PAID'): array
     ];
 }
 
-function status_of(string $orderId): string
+function status_of(string $orderId, int $project = 1): string
 {
     usleep(500000); // webhook.php answers before it calls Meta
 
-    return val("SELECT status FROM webhook_logs WHERE order_id='$orderId' ORDER BY id DESC LIMIT 1");
+    return val("SELECT status FROM webhook_logs WHERE order_id='$orderId' AND project_id=$project ORDER BY id DESC LIMIT 1");
 }
 
 echo "Setup and login\n";
@@ -135,7 +135,7 @@ check('admin created and logged in', str_contains($out, 'Webhook URL'));
 check('password stored hashed', password_verify(TEST_PASS, val("SELECT v FROM settings WHERE k='admin_hash'")));
 
 echo "Settings and simulator\n";
-$settings = ['action' => 'save', 'pixel_id' => '1234567890', 'currency' => 'INR', 'test_event_code' => 'TEST123', 'action_source' => 'website', 'access_token' => 'good-token', 'cashfree_secret' => 'cf-secret'];
+$settings = ['action' => 'save', 'name' => 'Client A', 'pixel_id' => '1234567890', 'currency' => 'INR', 'test_event_code' => 'TEST123', 'action_source' => 'website', 'access_token' => 'good-token', 'cashfree_secret' => 'cf-secret'];
 [, $out] = form('dashboard.php', $settings);
 check('settings saved', str_contains($out, 'Settings saved'));
 check('secrets are not printed back', !str_contains($out, 'good-token') && !str_contains($out, 'cf-secret'));
@@ -194,8 +194,38 @@ form('dashboard.php', $settings);
 check('Retry sends it', status_of('ORDER_2') === 'success');
 check('email and phone masked in logs', str_contains($out, 'Ra***@Example.com') && str_contains($out, '******3210'));
 
+echo "Multiple projects\n";
+[, $out] = form('dashboard.php', ['action' => 'new_project', 'name' => 'Client B']);
+check('second project created', str_contains($out, 'Project created') && val('SELECT COUNT(*) FROM projects') === '2');
+check('each project has its own token', val('SELECT COUNT(DISTINCT webhook_token) FROM projects') === '2');
+$b = ['p' => '2', 'action' => 'save', 'name' => 'Client B', 'pixel_id' => '9999999', 'currency' => 'INR', 'test_event_code' => 'TESTB', 'action_source' => 'website', 'access_token' => 'b-token', 'cashfree_secret' => ''];
+[, $out] = form('dashboard.php', $b);
+check('project B settings saved separately', val('SELECT pixel_id FROM projects WHERE id=2') === '9999999' && val('SELECT pixel_id FROM projects WHERE id=1') === '1234567890');
+$before = count(meta_calls());
+webhook(order('ORDER_1'), [], null, 2); // same order id as project A's ORDER_1
+check('same order id is sent again for another project', status_of('ORDER_1', 2) === 'success' && count(meta_calls()) === $before + 1);
+$calls = meta_calls();
+$call  = end($calls);
+check('project B uses its own pixel and token', $call['uri'] === '/v25.0/9999999/events' && $call['post']['access_token'] === 'b-token' && $call['post']['test_event_code'] === 'TESTB');
+check('logs stay in their own project', val("SELECT COUNT(*) FROM webhook_logs WHERE project_id=2") === '1' && val("SELECT COUNT(*) FROM webhook_logs WHERE order_id='ORDER_1' AND project_id=1 AND status='success'") === '1');
+[, $out] = http("$app/dashboard.php?p=2");
+check('dashboard shows only project B logs', str_contains($out, 'ORDER_1') && !str_contains($out, 'ORDER_2') && str_contains($out, 'Client A') && str_contains($out, 'Client B'));
+$p = order('ORDER_A_ONLY');
+webhook($p, $signed($p), null, 1);
+check('project A still works after adding B', status_of('ORDER_A_ONLY', 1) === 'success');
+[, $out] = form('dashboard.php', ['p' => '2', 'action' => 'test']);
+check('simulator works inside project B', str_contains($out, 'Test passed') && val("SELECT COUNT(*) FROM webhook_logs WHERE project_id=2 AND source='simulator'") === '1');
+$bToken = val('SELECT webhook_token FROM projects WHERE id=2');
+[, $out] = form('dashboard.php', ['p' => '2', 'action' => 'delete_project']);
+[$code] = webhook(order('X9'), [], $bToken);
+check('deleted project: token dead, logs and events removed', $code === 401 && val('SELECT COUNT(*) FROM projects') === '1'
+    && val('SELECT COUNT(*) FROM webhook_logs WHERE project_id=2') === '0' && val("SELECT COUNT(*) FROM sent_events WHERE event_id LIKE '2|%'") === '0');
+check('project A untouched by the delete', val("SELECT COUNT(*) FROM webhook_logs WHERE project_id=1") !== '0' && val("SELECT COUNT(*) FROM sent_events WHERE event_id LIKE '1|%'") !== '0');
+[, $out] = form('dashboard.php', ['p' => '1', 'action' => 'delete_project']);
+check('last project cannot be deleted', val('SELECT COUNT(*) FROM projects') === '1');
+
 echo "Token and logout\n";
-$old = val("SELECT v FROM settings WHERE k='webhook_token'");
+$old = val("SELECT webhook_token FROM projects WHERE id=1");
 form('dashboard.php', ['action' => 'regenerate']);
 [$code] = webhook(order('X3'), [], $old);
 check('old token stops working', $code === 401);
@@ -207,6 +237,31 @@ for ($i = 0; $i < 6; $i++) {
     [, $out] = http("$app/index.php", http_build_query(['csrf' => csrf($html), 'username' => TEST_USER, 'password' => 'wrong']));
 }
 check('brute force is throttled', str_contains($out, 'Too many attempts'));
+
+echo "Upgrade from the single-project version\n";
+$legacyDir = $tmp . '/legacy';
+mkdir($legacyDir);
+$old = new PDO('sqlite:' . $legacyDir . '/app.sqlite');
+$old->exec('CREATE TABLE settings (k TEXT PRIMARY KEY, v TEXT NOT NULL)');
+$old->exec('CREATE TABLE webhook_logs (id INTEGER PRIMARY KEY AUTOINCREMENT, received_at INTEGER NOT NULL, source TEXT NOT NULL, event_type TEXT, order_id TEXT, payment_id TEXT, amount REAL, currency TEXT, email_masked TEXT, phone_masked TEXT, status TEXT NOT NULL, message TEXT, raw_payload TEXT, capi_request TEXT, capi_response TEXT, http_code INTEGER)');
+$old->exec('CREATE TABLE sent_events (event_id TEXT PRIMARY KEY, state TEXT NOT NULL, updated_at INTEGER NOT NULL)');
+$old->exec('CREATE TABLE login_attempts (ip TEXT NOT NULL, at INTEGER NOT NULL)');
+foreach (['webhook_token' => 'oldtoken123', 'app_key' => 'oldkey', 'pixel_id' => '555', 'access_token' => 'old-access', 'cashfree_secret' => 'old-secret',
+    'test_event_code' => '', 'currency' => 'USD', 'action_source' => 'other', 'admin_user' => 'admin', 'admin_hash' => password_hash(TEST_PASS, PASSWORD_DEFAULT)] as $k => $v) {
+    $old->prepare('INSERT INTO settings VALUES (?, ?)')->execute([$k, $v]);
+}
+$old->exec("INSERT INTO webhook_logs (received_at, source, status) VALUES (1, 'cashfree', 'success')");
+$old->exec("INSERT INTO sent_events VALUES ('OLD_ORDER', 'sent', 1)");
+unset($old);
+
+$script = 'define("APP", true); require "db.php"; require "capi.php"; $p = project(1); '
+    . 'echo json_encode([$p["name"], $p["webhook_token"], $p["pixel_id"], $p["access_token"], $p["cashfree_secret"], $p["currency"], $p["action_source"], '
+    . '(int) db()->query("SELECT project_id FROM webhook_logs")->fetchColumn(), (bool) db()->query("SELECT 1 FROM sent_events WHERE event_id = \'1|OLD_ORDER\'")->fetchColumn(), '
+    . 'claim_event("1|OLD_ORDER"), count(projects())]);';
+$result = json_decode((string) shell_exec('cd ' . escapeshellarg($root) . ' && APP_DATA_DIR=' . escapeshellarg($legacyDir) . ' ' . escapeshellarg(PHP_BINARY) . ' -r ' . escapeshellarg($script) . ' 2>&1'), true);
+check('old token, pixel, secrets and currency move into project 1', $result && array_slice($result, 1, 6) === ['oldtoken123', '555', 'old-access', 'old-secret', 'USD', 'other']);
+check('old logs and sent events belong to project 1', $result && $result[7] === 1 && $result[8] === true);
+check('old orders are still not sent twice', $result && $result[9] === false && $result[10] === 1);
 
 foreach ($servers as $server) {
     // Stop the worker processes first, otherwise they keep the port busy.

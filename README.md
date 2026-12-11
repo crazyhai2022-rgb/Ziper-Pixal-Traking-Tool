@@ -4,6 +4,18 @@ Chhota PHP app (no Composer, SQLite). Cashfree Payment Form se payment hote hi M
 
 **Zaroorat:** PHP 8.1+ with `curl`, `pdo_sqlite`, `mbstring` (Hostinger shared hosting me hote hain), aur HTTPS.
 
+## Alag-alag website / client (projects)
+
+Dashboard ke upar **+ New project** se har website ya client ke liye alag project banao. Har project ka apna:
+
+- **Webhook URL** (Cashfree me usi client ke form me lagao)
+- **Pixel ID, Access Token, Test Event Code, Cashfree Secret Key**
+- **Logs** aur duplicate check (ek client ka order ID doosre ko nahi rokta)
+
+Naya client jodne ka tarika: **+ New project** → naam likho → Webhook URL copy karke us client ke Cashfree me lagao → Pixel ID aur Token save karo → **Test Webhook & CAPI** dabao.
+
+Purane (ek project wale) version se update karne par aapka purana setup apne aap **"My first project"** ban jata hai, aur Cashfree me lagaya purana webhook URL chalta rehta hai.
+
 ## Hostinger deployment checklist
 
 1. hPanel me subdomain banao, jaise `capi.yourdomain.com`, aur uska SSL on karo.

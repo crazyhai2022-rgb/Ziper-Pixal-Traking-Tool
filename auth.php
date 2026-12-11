@@ -27,9 +27,9 @@ function base_url(): string
     return (is_https() ? 'https' : 'http') . '://' . $host . $dir;
 }
 
-function webhook_url(): string
+function webhook_url(array $project): string
 {
-    return base_url() . '/webhook.php?token=' . setting('webhook_token');
+    return base_url() . '/webhook.php?token=' . $project['webhook_token'];
 }
 
 function csp_nonce(): string

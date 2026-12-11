@@ -1,10 +1,13 @@
 <?php
-/** SQLite connection. The database, tables and secrets are created on first use. */
+/** SQLite connection, schema, and per-project helpers. Everything is created/upgraded on first use. */
 declare(strict_types=1);
 
 defined('APP') || exit;
 
 require_once __DIR__ . '/config.php';
+
+/** Columns of a project that the dashboard is allowed to change. */
+const PROJECT_FIELDS = ['name', 'pixel_id', 'access_token', 'cashfree_secret', 'test_event_code', 'currency', 'action_source'];
 
 function db(): PDO
 {
@@ -28,7 +31,21 @@ function db(): PDO
     ]);
     $pdo->exec('PRAGMA busy_timeout = 5000');
 
+    // Global settings: admin login and the key used by the dashboard test button.
     $pdo->exec('CREATE TABLE IF NOT EXISTS settings (k TEXT PRIMARY KEY, v TEXT NOT NULL)');
+    // One row per website / client.
+    $pdo->exec("CREATE TABLE IF NOT EXISTS projects (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        webhook_token TEXT NOT NULL UNIQUE,
+        pixel_id TEXT NOT NULL DEFAULT '',
+        access_token TEXT NOT NULL DEFAULT '',
+        cashfree_secret TEXT NOT NULL DEFAULT '',
+        test_event_code TEXT NOT NULL DEFAULT '',
+        currency TEXT NOT NULL DEFAULT 'INR',
+        action_source TEXT NOT NULL DEFAULT 'website',
+        created_at INTEGER NOT NULL
+    )");
     $pdo->exec('CREATE TABLE IF NOT EXISTS webhook_logs (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         received_at INTEGER NOT NULL,
@@ -47,21 +64,61 @@ function db(): PDO
         capi_response TEXT,
         http_code INTEGER
     )');
-    // One row per Purchase already sent (or being sent) to Meta, so retries never double count.
+    // One row per Purchase already sent (or being sent). Key is "projectId|eventId", so a retry never double counts.
     $pdo->exec('CREATE TABLE IF NOT EXISTS sent_events (event_id TEXT PRIMARY KEY, state TEXT NOT NULL, updated_at INTEGER NOT NULL)');
     $pdo->exec('CREATE TABLE IF NOT EXISTS login_attempts (ip TEXT NOT NULL, at INTEGER NOT NULL)');
 
-    $seed = $pdo->prepare('INSERT OR IGNORE INTO settings (k, v) VALUES (?, ?)');
-    foreach (['webhook_token', 'app_key'] as $key) {
-        $exists = $pdo->query("SELECT 1 FROM settings WHERE k = '$key'")->fetchColumn();
-        if (!$exists) {
-            $seed->execute([$key, bin2hex(random_bytes(24))]);
-        }
+    // Upgrade from the single-project version of this app.
+    $columns = array_column($pdo->query('PRAGMA table_info(webhook_logs)')->fetchAll(), 'name');
+    if (!in_array('project_id', $columns, true)) {
+        $pdo->exec('ALTER TABLE webhook_logs ADD COLUMN project_id INTEGER');
     }
+    $pdo->exec('CREATE INDEX IF NOT EXISTS idx_logs_project ON webhook_logs (project_id, id)');
+
+    $pdo->exec('INSERT OR IGNORE INTO settings (k, v) VALUES (\'app_key\', \'' . bin2hex(random_bytes(24)) . '\')');
+
+    migrate_to_projects($pdo);
 
     @chmod(DB_FILE, 0600);
 
     return $pdo;
+}
+
+/**
+ * Creates the first project. If the old single-project settings exist they are moved into it,
+ * and the old webhook token is kept so the URL already saved in Cashfree keeps working.
+ */
+function migrate_to_projects(PDO $pdo): void
+{
+    if ((int) $pdo->query('SELECT COUNT(*) FROM projects')->fetchColumn() > 0) {
+        return;
+    }
+
+    $pdo->exec('BEGIN IMMEDIATE'); // only one request may create the first project
+    try {
+        if ((int) $pdo->query('SELECT COUNT(*) FROM projects')->fetchColumn() === 0) {
+            $old = [];
+            foreach ($pdo->query('SELECT k, v FROM settings')->fetchAll() as $row) {
+                $old[$row['k']] = $row['v'];
+            }
+            $pdo->prepare('INSERT INTO projects
+                (id, name, webhook_token, pixel_id, access_token, cashfree_secret, test_event_code, currency, action_source, created_at)
+                VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+                ->execute([
+                    'My first project',
+                    ($old['webhook_token'] ?? '') !== '' ? $old['webhook_token'] : bin2hex(random_bytes(24)),
+                    $old['pixel_id'] ?? '', $old['access_token'] ?? '', $old['cashfree_secret'] ?? '',
+                    $old['test_event_code'] ?? '', ($old['currency'] ?? '') ?: 'INR', ($old['action_source'] ?? '') ?: 'website',
+                    time(),
+                ]);
+            $pdo->exec('UPDATE webhook_logs SET project_id = 1 WHERE project_id IS NULL');
+            $pdo->exec("UPDATE sent_events SET event_id = '1|' || event_id WHERE event_id NOT LIKE '%|%'");
+        }
+        $pdo->exec('COMMIT');
+    } catch (Throwable $e) {
+        $pdo->exec('ROLLBACK');
+        throw $e;
+    }
 }
 
 function setting(string $key, string $default = ''): string
@@ -76,4 +133,58 @@ function setting(string $key, string $default = ''): string
 function set_setting(string $key, string $value): void
 {
     db()->prepare('INSERT OR REPLACE INTO settings (k, v) VALUES (?, ?)')->execute([$key, $value]);
+}
+
+/** @return array<int, array<string, mixed>> */
+function projects(): array
+{
+    return db()->query('SELECT * FROM projects ORDER BY id')->fetchAll();
+}
+
+function project(int $id): ?array
+{
+    $stmt = db()->prepare('SELECT * FROM projects WHERE id = ?');
+    $stmt->execute([$id]);
+
+    return $stmt->fetch() ?: null;
+}
+
+function project_by_token(string $token): ?array
+{
+    $stmt = db()->prepare('SELECT * FROM projects WHERE webhook_token = ?');
+    $stmt->execute([$token]);
+    $project = $stmt->fetch();
+
+    return $project && hash_equals((string) $project['webhook_token'], $token) ? $project : null;
+}
+
+function create_project(string $name): int
+{
+    db()->prepare('INSERT INTO projects (name, webhook_token, created_at) VALUES (?, ?, ?)')
+        ->execute([$name, bin2hex(random_bytes(24)), time()]);
+
+    return (int) db()->lastInsertId();
+}
+
+/** Only whitelisted columns can be written. */
+function update_project(int $id, array $fields): void
+{
+    $fields = array_intersect_key($fields, array_flip(PROJECT_FIELDS));
+    if (!$fields) {
+        return;
+    }
+    $set = implode(', ', array_map(static fn (string $k): string => $k . ' = ?', array_keys($fields)));
+    db()->prepare("UPDATE projects SET $set WHERE id = ?")->execute([...array_values($fields), $id]);
+}
+
+function regenerate_token(int $id): void
+{
+    db()->prepare('UPDATE projects SET webhook_token = ? WHERE id = ?')->execute([bin2hex(random_bytes(24)), $id]);
+}
+
+function delete_project(int $id): void
+{
+    db()->prepare('DELETE FROM webhook_logs WHERE project_id = ?')->execute([$id]);
+    db()->prepare('DELETE FROM sent_events WHERE event_id LIKE ?')->execute([$id . '|%']);
+    db()->prepare('DELETE FROM projects WHERE id = ?')->execute([$id]);
 }

@@ -22,7 +22,7 @@ function str_value(mixed $value): string
  *  - Payment Forms:    type PAYMENT_FORM_ORDER_WEBHOOK, data.order.order_status = PAID
  *  - Payment Gateway:  type PAYMENT_SUCCESS_WEBHOOK,    data.payment.payment_status = SUCCESS
  */
-function parse_cashfree_payload(array $payload): array
+function parse_cashfree_payload(array $payload, string $defaultCurrency = 'INR'): array
 {
     $arr      = static fn (mixed $v): array => is_array($v) ? $v : [];
     $data     = $arr($payload['data'] ?? null);
@@ -49,7 +49,7 @@ function parse_cashfree_payload(array $payload): array
         'payment_id' => str_value($payment['cf_payment_id'] ?? ($order['transaction_id'] ?? '')),
         'amount'     => is_numeric($amount) ? round((float) $amount, 2) : null,
         'currency'   => strtoupper(str_value($order['order_currency'] ?? ($payment['payment_currency'] ?? ($form['form_currency'] ?? '')))
-                        ?: setting('currency', 'INR')),
+                        ?: $defaultCurrency),
         'time'       => min($time, time()),
         'name'       => str_value($customer['customer_name'] ?? ''),
         'email'      => str_value($customer['customer_email'] ?? ''),
@@ -96,7 +96,7 @@ function split_name(string $name): array
     return [$parts[0] ?? '', count($parts) > 1 ? $parts[count($parts) - 1] : ''];
 }
 
-function build_capi_event(array $p): array
+function build_capi_event(array $p, string $actionSource = 'website'): array
 {
     [$first, $last] = split_name($p['name']);
 
@@ -112,7 +112,7 @@ function build_capi_event(array $p): array
         'event_name'    => 'Purchase',
         'event_time'    => $p['time'],
         'event_id'      => $p['order_id'] !== '' ? $p['order_id'] : $p['payment_id'],
-        'action_source' => setting('action_source', 'website'),
+        'action_source' => $actionSource,
         'user_data'     => $user,
         'custom_data'   => ['currency' => $p['currency'], 'value' => $p['amount']],
     ];
@@ -127,17 +127,17 @@ function build_capi_event(array $p): array
 }
 
 /** Returns [ok, httpCode, responseBody]. The access token is sent in the POST body, never in the URL. */
-function send_to_meta(array $event): array
+function send_to_meta(array $event, array $project): array
 {
     $fields = [
         'data'         => json_encode([$event], JSON_UNESCAPED_SLASHES | JSON_PRESERVE_ZERO_FRACTION),
-        'access_token' => setting('access_token'),
+        'access_token' => $project['access_token'],
     ];
-    if (setting('test_event_code') !== '') {
-        $fields['test_event_code'] = setting('test_event_code');
+    if ($project['test_event_code'] !== '') {
+        $fields['test_event_code'] = $project['test_event_code'];
     }
 
-    $ch = curl_init(GRAPH_API_BASE . '/' . GRAPH_API_VERSION . '/' . rawurlencode(setting('pixel_id')) . '/events');
+    $ch = curl_init(GRAPH_API_BASE . '/' . GRAPH_API_VERSION . '/' . rawurlencode((string) $project['pixel_id']) . '/events');
     curl_setopt_array($ch, [
         CURLOPT_POST           => true,
         CURLOPT_POSTFIELDS     => http_build_query($fields),
@@ -158,14 +158,14 @@ function send_to_meta(array $event): array
     return [$ok, $code, (string) $body];
 }
 
-/** Reserve an event_id before sending. False means it was already sent or is being sent. */
-function claim_event(string $eventId): bool
+/** Reserve an event for a project before sending. False means it was already sent or is being sent. */
+function claim_event(string $key): bool
 {
     // A "sending" claim older than 2 minutes belongs to a crashed request.
     db()->prepare("DELETE FROM sent_events WHERE event_id = ? AND state = 'sending' AND updated_at < ?")
-        ->execute([$eventId, time() - 120]);
+        ->execute([$key, time() - 120]);
     $stmt = db()->prepare("INSERT OR IGNORE INTO sent_events (event_id, state, updated_at) VALUES (?, 'sending', ?)");
-    $stmt->execute([$eventId, time()]);
+    $stmt->execute([$key, time()]);
 
     return $stmt->rowCount() === 1;
 }
@@ -187,38 +187,45 @@ function finish_log(int $logId, string $status, string $message, ?string $reques
 /** Send the Purchase event for a stored webhook log (used by webhook.php and the Retry button). */
 function process_log(int $logId): array
 {
-    $stmt = db()->prepare('SELECT raw_payload FROM webhook_logs WHERE id = ?');
+    $stmt = db()->prepare('SELECT raw_payload, project_id FROM webhook_logs WHERE id = ?');
     $stmt->execute([$logId]);
-    $payload = json_decode((string) $stmt->fetchColumn(), true);
+    $row     = $stmt->fetch() ?: ['raw_payload' => '', 'project_id' => 0];
+    $payload = json_decode((string) $row['raw_payload'], true);
+    $project = project((int) $row['project_id']);
+
+    if ($project === null) {
+        return finish_log($logId, 'failed', 'This project no longer exists.');
+    }
     if (!is_array($payload)) {
         return finish_log($logId, 'failed', 'Stored payload is not valid JSON.');
     }
 
-    $p = parse_cashfree_payload($payload);
+    $p = parse_cashfree_payload($payload, (string) $project['currency']);
     if (!$p['paid']) {
         return finish_log($logId, 'ignored', 'Not a successful payment (type: ' . ($p['type'] ?: 'missing') . ').');
     }
     if (($p['order_id'] === '' && $p['payment_id'] === '') || $p['amount'] === null) {
         return finish_log($logId, 'failed', 'Order ID or amount is missing in the payload.');
     }
-    if (setting('pixel_id') === '' || setting('access_token') === '') {
-        return finish_log($logId, 'failed', 'Save Meta Pixel ID and Access Token, then press Retry.');
+    if ($project['pixel_id'] === '' || $project['access_token'] === '') {
+        return finish_log($logId, 'failed', 'Save Meta Pixel ID and Access Token for this project, then press Retry.');
     }
 
-    $event = build_capi_event($p);
+    $event = build_capi_event($p, (string) $project['action_source']);
     if (!array_intersect_key($event['user_data'], ['em' => 1, 'ph' => 1])) {
         return finish_log($logId, 'failed', 'No valid customer email or phone to match on.');
     }
-    if (!claim_event($event['event_id'])) {
+    $key = $project['id'] . '|' . $event['event_id'];
+    if (!claim_event($key)) {
         return finish_log($logId, 'duplicate', 'This order was already sent to Meta, so it was skipped.');
     }
 
-    [$ok, $code, $response] = send_to_meta($event);
+    [$ok, $code, $response] = send_to_meta($event, $project);
 
     if ($ok) {
-        db()->prepare("UPDATE sent_events SET state = 'sent', updated_at = ? WHERE event_id = ?")->execute([time(), $event['event_id']]);
+        db()->prepare("UPDATE sent_events SET state = 'sent', updated_at = ? WHERE event_id = ?")->execute([time(), $key]);
     } else {
-        db()->prepare('DELETE FROM sent_events WHERE event_id = ?')->execute([$event['event_id']]);
+        db()->prepare('DELETE FROM sent_events WHERE event_id = ?')->execute([$key]);
     }
 
     return finish_log(
@@ -248,18 +255,22 @@ function mask_phone(string $phone): string
     return $digits === '' ? '' : '******' . substr($digits, -4);
 }
 
-function insert_log(string $source, string $status, string $message, string $raw, array $payload = []): int
+function insert_log(int $projectId, string $source, string $status, string $message, string $raw, array $payload = []): int
 {
-    $p = parse_cashfree_payload($payload);
+    $project = project($projectId);
+    $p       = parse_cashfree_payload($payload, (string) ($project['currency'] ?? 'INR'));
     db()->prepare('INSERT INTO webhook_logs
-        (received_at, source, event_type, order_id, payment_id, amount, currency, email_masked, phone_masked, status, message, raw_payload)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+        (project_id, received_at, source, event_type, order_id, payment_id, amount, currency, email_masked, phone_masked, status, message, raw_payload)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
         ->execute([
-            time(), $source, $p['type'], $p['order_id'], $p['payment_id'], $p['amount'], $p['currency'],
+            $projectId, time(), $source, $p['type'], $p['order_id'], $p['payment_id'], $p['amount'], $p['currency'],
             mask_email($p['email']), mask_phone($p['phone']), $status, $message, $raw,
         ]);
     $id = (int) db()->lastInsertId();
-    db()->prepare('DELETE FROM webhook_logs WHERE id <= ?')->execute([$id - MAX_LOG_ROWS]);
+    // Keep only the newest MAX_LOG_ROWS logs of this project.
+    db()->prepare('DELETE FROM webhook_logs WHERE project_id = ? AND id NOT IN
+        (SELECT id FROM webhook_logs WHERE project_id = ? ORDER BY id DESC LIMIT ?)')
+        ->execute([$projectId, $projectId, MAX_LOG_ROWS]);
 
     return $id;
 }
