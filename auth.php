@@ -1,0 +1,145 @@
+<?php
+/** Sessions, CSRF, security headers and small view helpers. */
+declare(strict_types=1);
+
+defined('APP') || exit;
+
+require_once __DIR__ . '/db.php';
+
+function is_https(): bool
+{
+    return (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
+        || ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https';
+}
+
+/** Public URL of the folder this app is installed in, without a trailing slash. */
+function base_url(): string
+{
+    if (APP_URL !== '') {
+        return rtrim(APP_URL, '/');
+    }
+    $host = (string) ($_SERVER['HTTP_HOST'] ?? 'localhost');
+    if (!preg_match('/^[a-z0-9.\-]+(:\d+)?$/i', $host)) {
+        $host = 'localhost';
+    }
+    $dir = rtrim(str_replace('\\', '/', dirname((string) ($_SERVER['SCRIPT_NAME'] ?? '/'))), '/');
+
+    return (is_https() ? 'https' : 'http') . '://' . $host . $dir;
+}
+
+function webhook_url(): string
+{
+    return base_url() . '/webhook.php?token=' . setting('webhook_token');
+}
+
+function csp_nonce(): string
+{
+    static $nonce = null;
+
+    return $nonce ??= base64_encode(random_bytes(16));
+}
+
+function start_app_session(): void
+{
+    header('X-Frame-Options: DENY');
+    header('X-Content-Type-Options: nosniff');
+    header('Referrer-Policy: no-referrer');
+    header('Cache-Control: no-store');
+    header("Content-Security-Policy: default-src 'self'; script-src https://cdn.tailwindcss.com 'nonce-" . csp_nonce()
+        . "'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
+
+    ini_set('session.use_strict_mode', '1');
+    session_name('capi_session');
+    session_set_cookie_params([
+        'lifetime' => 0,
+        'path'     => '/',
+        'secure'   => is_https(),
+        'httponly' => true,
+        'samesite' => 'Strict',
+    ]);
+    session_start();
+
+    if (isset($_SESSION['seen']) && time() - $_SESSION['seen'] > SESSION_IDLE_SECONDS) {
+        $_SESSION = [];
+        session_regenerate_id(true);
+    }
+    $_SESSION['seen'] = time();
+}
+
+function csrf_token(): string
+{
+    return $_SESSION['csrf'] ??= bin2hex(random_bytes(32));
+}
+
+function csrf_field(): string
+{
+    return '<input type="hidden" name="csrf" value="' . csrf_token() . '">';
+}
+
+function csrf_check(): void
+{
+    $sent = $_POST['csrf'] ?? '';
+    if (!is_string($sent) || !hash_equals(csrf_token(), $sent)) {
+        http_response_code(403);
+        exit('Invalid or expired form. Go back, reload the page and try again.');
+    }
+}
+
+/** A POST field as a trimmed string (arrays sent by attackers become ''). */
+function post(string $key): string
+{
+    $value = $_POST[$key] ?? '';
+
+    return is_string($value) ? trim($value) : '';
+}
+
+function is_logged_in(): bool
+{
+    // Changing the password hash (or wiping the database) ends old sessions.
+    $hash = setting('admin_hash');
+
+    return $hash !== '' && isset($_SESSION['auth']) && hash_equals(hash('sha256', $hash), (string) $_SESSION['auth']);
+}
+
+function log_in(): void
+{
+    session_regenerate_id(true);
+    $_SESSION['auth'] = hash('sha256', setting('admin_hash'));
+    unset($_SESSION['csrf']);
+}
+
+/** Max 5 failed attempts per IP in 15 minutes. */
+function too_many_attempts(): bool
+{
+    db()->prepare('DELETE FROM login_attempts WHERE at < ?')->execute([time() - 900]);
+    $stmt = db()->prepare('SELECT COUNT(*) FROM login_attempts WHERE ip = ?');
+    $stmt->execute([$_SERVER['REMOTE_ADDR'] ?? '']);
+
+    return (int) $stmt->fetchColumn() >= 5;
+}
+
+function record_failed_attempt(): void
+{
+    db()->prepare('INSERT INTO login_attempts (ip, at) VALUES (?, ?)')->execute([$_SERVER['REMOTE_ADDR'] ?? '', time()]);
+}
+
+function e(mixed $value): string
+{
+    return htmlspecialchars((string) $value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+}
+
+function page_header(string $title): void
+{
+    echo '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">'
+        . '<meta name="viewport" content="width=device-width, initial-scale=1">'
+        . '<meta name="robots" content="noindex, nofollow">'
+        . '<title>' . e($title) . '</title>'
+        . '<link rel="icon" href="data:,">'
+        . '<script src="https://cdn.tailwindcss.com"></script>'
+        . '</head><body class="min-h-screen bg-slate-100 text-slate-800 antialiased">';
+}
+
+function page_footer(): void
+{
+    echo '</body></html>';
+}

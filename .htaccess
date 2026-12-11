@@ -1,0 +1,22 @@
+Options -Indexes
+DirectoryIndex index.php
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+
+    # Block the database folder, tests and every hidden file (.git, .env ...)
+    RewriteRule (^|/)\.(?!well-known/) - [F,L]
+    RewriteRule ^(data|tests)(/|$) - [F,L]
+
+    # Force HTTPS for the dashboard. webhook.php is left alone so a POST body is never lost.
+    RewriteCond %{HTTPS} !=on
+    RewriteCond %{HTTP:X-Forwarded-Proto} !https
+    RewriteCond %{HTTP_HOST} !^(localhost|127\.0\.0\.1)(:\d+)?$
+    RewriteCond %{REQUEST_URI} !webhook\.php$
+    RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [R=301,L]
+</IfModule>
+
+# Library files and sensitive file types can never be opened in a browser
+<FilesMatch "(^\.|^(config|db|auth|capi)\.php$|\.(sqlite|sqlite3|db|sqlite-journal|sqlite-wal|sqlite-shm|env|log|md|txt|bak|sql)$)">
+    Require all denied
+</FilesMatch>
