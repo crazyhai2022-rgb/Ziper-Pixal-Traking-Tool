@@ -259,6 +259,33 @@ pdo()->exec("DELETE FROM payments; DELETE FROM settings WHERE k = 'payments_back
 http("$app/dashboard.php");
 check('older webhooks are filled into the report once', val("SELECT group_concat(order_id) FROM payments") === 'AFTER_CLEAR' && val('SELECT meta_sent FROM payments') === '1');
 
+echo "Automatic retry\n";
+$stuck = function (string $id, string $status, int $age, int $tries = 0, ?array $payload = null): void {
+    pdo()->prepare('INSERT INTO webhook_logs (project_id, received_at, source, order_id, status, raw_payload, retry_count) VALUES (1, ?, ?, ?, ?, ?, ?)')
+        ->execute([time() - $age, 'cashfree', $id, $status, json_encode($payload ?? order($id)), $tries]);
+};
+$trigger = function (string $id) use ($signed): void {
+    $p = order($id);
+    webhook($p, $signed($p));
+    usleep(1500000);
+};
+$stuck('STUCK_1', 'received', 600);
+$stuck('STUCK_2', 'failed', 3600);
+$stuck('TOO_NEW', 'received', 30);
+$stuck('TOO_OLD', 'received', 7 * 86400);
+$stuck('GAVE_UP', 'failed', 3600, 5);
+$sample = order('SAMPLE_STUCK');
+$sample['data']['form']['form_url'] = 'https://payments-test.cashfree.com/forms/webhook-trial-1';
+$stuck('SAMPLE_STUCK', 'failed', 3600, 0, $sample);
+$trigger('TRIGGER_1');
+check('stuck and failed payments are sent again', status_of('STUCK_1') === 'success' && status_of('STUCK_2') === 'success');
+$trigger('TRIGGER_2');
+check('new, old, given-up and sample rows are left alone', status_of('TOO_NEW') === 'received' && status_of('TOO_OLD') === 'received'
+    && status_of('GAVE_UP') === 'failed' && status_of('SAMPLE_STUCK') === 'failed');
+pdo()->exec("UPDATE webhook_logs SET status = 'failed', retried_at = " . time() . " WHERE order_id = 'STUCK_1'");
+$trigger('TRIGGER_3');
+check('next try waits before running again', val("SELECT status || retry_count FROM webhook_logs WHERE order_id='STUCK_1'") === 'failed1');
+
 echo "Token and logout\n";
 $old = val("SELECT webhook_token FROM projects WHERE id=1");
 form('dashboard.php', ['action' => 'regenerate']);

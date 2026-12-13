@@ -90,6 +90,18 @@ function db(): PDO
     if (!in_array('project_id', $columns, true)) {
         $pdo->exec('ALTER TABLE webhook_logs ADD COLUMN project_id INTEGER');
     }
+    foreach (['retry_count', 'retried_at'] as $column) {
+        if (!in_array($column, $columns, true)) {
+            try {
+                $pdo->exec("ALTER TABLE webhook_logs ADD COLUMN $column INTEGER NOT NULL DEFAULT 0");
+            } catch (PDOException $e) {
+                // Another request added it at the same moment.
+                if (!str_contains($e->getMessage(), 'duplicate column')) {
+                    throw $e;
+                }
+            }
+        }
+    }
     $pdo->exec('CREATE INDEX IF NOT EXISTS idx_logs_project ON webhook_logs (project_id, id)');
 
     $pdo->exec('INSERT OR IGNORE INTO settings (k, v) VALUES (\'app_key\', \'' . bin2hex(random_bytes(24)) . '\')');

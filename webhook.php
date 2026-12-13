@@ -86,3 +86,4 @@ if ($isSimulator) {
 
 reply_and_continue(['ok' => true]);
 process_log($logId);
+retry_stuck();

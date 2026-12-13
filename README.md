@@ -28,6 +28,10 @@ Har project ke dashboard me sabse upar **Payments** dikhta hai:
 
 Sirf Cashfree se aayi successful payments ginti hain (test events nahi). Refund aur Cashfree fees ghataye nahi jate. Downloaded file me customer ka naam, email, phone hota hai, ise sambhal kar rakho. "Clear" logs dabane se report nahi mitti.
 
+## Atki payments apne aap dobara bhejna
+
+Koi payment Meta tak na pahunche (status `received` ya `failed`), to agla webhook aane par app use dobara bhejta hai: zyada se zyada 5 baar, har baar thoda ruk kar (turant, 1 ghanta, 6 ghante, 24 ghante, 48 ghante), aur sirf 6 din tak (Meta 7 din se purane events nahi leta). Naya webhook na aaye to dobara koshish bhi nahi hogi.
+
 ## Hostinger deployment checklist
 
 1. hPanel me subdomain banao, jaise `capi.yourdomain.com`, aur uska SSL on karo.

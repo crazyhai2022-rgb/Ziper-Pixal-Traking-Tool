@@ -251,6 +251,43 @@ function process_log(int $logId): array
     );
 }
 
+/**
+ * Send stuck or failed Cashfree payments again. webhook.php calls this after each new webhook.
+ * Up to 5 tries, further apart each time, so a wrong token can be fixed before they run out.
+ * Meta refuses events older than 7 days, so only the last 6 days are tried.
+ */
+function retry_stuck(int $limit = 2): int
+{
+    $waits = [0, 3600, 6 * 3600, 24 * 3600, 48 * 3600]; // wait before try 1, 2, 3, 4, 5
+    $now   = time();
+    $stmt  = db()->prepare("SELECT id, retry_count, retried_at, raw_payload FROM webhook_logs
+        WHERE source = 'cashfree' AND status IN ('received', 'failed') AND retry_count < ?
+          AND received_at BETWEEN ? AND ? ORDER BY retry_count, id LIMIT 50");
+    // The 5 minute minimum keeps us away from webhooks that are still being processed.
+    $stmt->execute([count($waits), $now - 6 * 86400, $now - 300]);
+
+    $sent = 0;
+    foreach ($stmt->fetchAll() as $row) {
+        if ($sent >= $limit) {
+            break;
+        }
+        if ($now - (int) $row['retried_at'] < $waits[(int) $row['retry_count']]
+            || str_contains((string) $row['raw_payload'], 'payments-test.cashfree.com')) {
+            continue;
+        }
+        // Only one of two simultaneous requests gets the row.
+        $take = db()->prepare('UPDATE webhook_logs SET retry_count = retry_count + 1, retried_at = ?
+            WHERE id = ? AND retry_count = ?');
+        $take->execute([$now, $row['id'], $row['retry_count']]);
+        if ($take->rowCount() === 1) {
+            process_log((int) $row['id']);
+            $sent++;
+        }
+    }
+
+    return $sent;
+}
+
 function mask_email(string $email): string
 {
     if (!str_contains($email, '@')) {
