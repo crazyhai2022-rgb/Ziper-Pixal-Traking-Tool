@@ -17,6 +17,6 @@ DirectoryIndex index.php
 </IfModule>
 
 # Library files and sensitive file types can never be opened in a browser
-<FilesMatch "(^\.|^(config|db|auth|capi)\.php$|\.(sqlite|sqlite3|db|sqlite-journal|sqlite-wal|sqlite-shm|env|log|md|txt|bak|sql)$)">
+<FilesMatch "(^\.|^(config|db|auth|capi|stats)\.php$|\.(sqlite|sqlite3|db|sqlite-journal|sqlite-wal|sqlite-shm|env|log|md|txt|bak|sql)$)">
     Require all denied
 </FilesMatch>

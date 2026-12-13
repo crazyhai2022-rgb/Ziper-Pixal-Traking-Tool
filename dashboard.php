@@ -185,6 +185,21 @@ $flash      = $_SESSION['flash'] ?? null;
 $testResult = $_SESSION['test_result'] ?? null;
 unset($_SESSION['flash'], $_SESSION['test_result']);
 
+backfill_payments();
+
+// Report period: chosen dates, or this month by default.
+$presets = period_presets();
+$from    = clean_date($_GET['from'] ?? null, $presets['This month'][0]);
+$to      = clean_date($_GET['to'] ?? null, $presets['This month'][1]);
+if ($from > $to) {
+    [$from, $to] = [$to, $from];
+}
+$periodRows   = payment_rows($pid, $from, $to);
+$periodTotals = payment_totals($pid, $from, $to);
+$periodDays   = daily_totals($periodRows);
+$maxDay       = $periodDays ? max(array_column($periodDays, 'total')) : 0;
+$query        = 'p=' . $pid . '&from=' . $from . '&to=' . $to;
+
 $allProjects = projects();
 $logs        = db()->prepare('SELECT * FROM webhook_logs WHERE project_id = ? ORDER BY id DESC LIMIT 50');
 $logs->execute([$pid]);
@@ -268,6 +283,62 @@ page_header($current['name'] . ' · Dashboard');
   <?php if ($current['test_event_code'] !== ''): ?>
     <p class="rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-900"><strong>Test mode is ON for this project.</strong> Real purchases are also sent with the Test Event Code. Remove it after testing.</p>
   <?php endif; ?>
+
+  <section class="<?= $card ?>" id="report">
+    <h2 class="mb-3 font-semibold">Payments <span class="text-sm font-normal text-slate-500">received in <?= e($current['name']) ?></span></h2>
+    <div class="grid gap-3 sm:grid-cols-3">
+      <?php foreach (['Today', 'This week', 'This month'] as $label): $t = payment_totals($pid, ...$presets[$label]); ?>
+        <div class="rounded-xl border border-slate-200 p-4">
+          <p class="text-xs font-semibold uppercase text-slate-500"><?= $label ?></p>
+          <p class="text-2xl font-bold"><?= e(money_list($t['amounts'], $current['currency'])) ?></p>
+          <p class="text-sm text-slate-500"><?= $t['count'] ?> payment<?= $t['count'] === 1 ? '' : 's' ?></p>
+        </div>
+      <?php endforeach; ?>
+    </div>
+
+    <div class="mt-5 flex flex-wrap gap-2">
+      <?php foreach ($presets as $label => [$pFrom, $pTo]): $on = $pFrom === $from && $pTo === $to; ?>
+        <a href="dashboard.php?p=<?= $pid ?>&from=<?= $pFrom ?>&to=<?= $pTo ?>#report"
+           class="rounded-full border px-3 py-1 text-sm <?= $on ? 'border-indigo-600 bg-indigo-50 font-semibold text-indigo-700' : 'border-slate-300 hover:bg-slate-50' ?>"><?= $label ?></a>
+      <?php endforeach; ?>
+    </div>
+    <form method="get" action="dashboard.php#report" class="mt-3 flex flex-wrap items-end gap-3">
+      <input type="hidden" name="p" value="<?= $pid ?>">
+      <label class="text-sm font-medium">From<input type="date" name="from" value="<?= $from ?>" class="<?= $input ?>"></label>
+      <label class="text-sm font-medium">To<input type="date" name="to" value="<?= $to ?>" class="<?= $input ?>"></label>
+      <button class="<?= $btn ?>">Show</button>
+    </form>
+
+    <div class="mt-4 rounded-xl bg-indigo-50 p-4">
+      <p class="text-xs font-semibold uppercase text-indigo-700"><?= e(date('d M Y', strtotime($from))) ?> – <?= e(date('d M Y', strtotime($to))) ?></p>
+      <p class="text-3xl font-bold"><?= e(money_list($periodTotals['amounts'], $current['currency'])) ?></p>
+      <p class="text-sm text-slate-600"><?= $periodTotals['count'] ?> payment<?= $periodTotals['count'] === 1 ? '' : 's' ?></p>
+      <div class="mt-3 flex flex-wrap gap-2">
+        <a href="report.php?<?= e($query) ?>" class="<?= $btn ?>">Download report (CSV)</a>
+        <a href="report.php?<?= e($query) ?>&type=daily" class="<?= $btn2 ?>">Download day-wise summary</a>
+      </div>
+    </div>
+
+    <?php if ($periodDays): ?>
+      <table class="mt-4 w-full text-sm">
+        <thead><tr class="text-left text-xs uppercase text-slate-500"><th class="py-1">Date</th><th>Payments</th><th class="text-right">Amount</th><th class="hidden w-1/3 sm:table-cell"></th></tr></thead>
+        <tbody class="divide-y">
+          <?php foreach (array_slice($periodDays, 0, 62) as $d): ?>
+            <tr>
+              <td class="py-2"><?= e(date('d M, D', strtotime($d['date']))) ?></td>
+              <td><?= (int) $d['count'] ?></td>
+              <td class="text-right font-medium"><?= e(money($d['total'], $d['currency'])) ?></td>
+              <td class="hidden pl-4 sm:table-cell"><div class="h-2 rounded-full bg-indigo-500" style="width: <?= $maxDay > 0 ? max(2, round($d['total'] / $maxDay * 100)) : 0 ?>%"></div></td>
+            </tr>
+          <?php endforeach; ?>
+        </tbody>
+      </table>
+      <?php if (count($periodDays) > 62): ?><p class="mt-2 text-xs text-slate-500">Showing the latest 62 days. Download the report for all of them.</p><?php endif; ?>
+    <?php else: ?>
+      <p class="mt-4 text-sm text-slate-500">No payments in these dates.</p>
+    <?php endif; ?>
+    <p class="mt-3 text-xs text-slate-500">Counts successful payments this app received from Cashfree. Test events are not counted, and refunds or Cashfree fees are not subtracted.</p>
+  </section>
 
   <section class="<?= $card ?>">
     <h2 class="font-semibold">1. Webhook URL <span class="text-sm font-normal text-slate-500">for <?= e($current['name']) ?></span></h2>

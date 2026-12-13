@@ -16,6 +16,18 @@ Naya client jodne ka tarika: **+ New project** → naam likho → Webhook URL co
 
 Purane (ek project wale) version se update karne par aapka purana setup apne aap **"My first project"** ban jata hai, aur Cashfree me lagaya purana webhook URL chalta rehta hai.
 
+## Payment report
+
+Har project ke dashboard me sabse upar **Payments** dikhta hai:
+
+- **Today / This week / This month** ka total (hafta Monday se shuru)
+- **Today, Yesterday, This week, This month, Last month** ya apni **From – To** date
+- Din ke hisaab se table
+- **Download report (CSV)**: har payment ki list (Excel / Google Sheets me khulti hai)
+- **Download day-wise summary**: din ka total
+
+Sirf Cashfree se aayi successful payments ginti hain (test events nahi). Refund aur Cashfree fees ghataye nahi jate. Downloaded file me customer ka naam, email, phone hota hai, ise sambhal kar rakho. "Clear" logs dabane se report nahi mitti.
+
 ## Hostinger deployment checklist
 
 1. hPanel me subdomain banao, jaise `capi.yourdomain.com`, aur uska SSL on karo.

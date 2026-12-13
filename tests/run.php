@@ -224,6 +224,41 @@ check('project A untouched by the delete', val("SELECT COUNT(*) FROM webhook_log
 [, $out] = form('dashboard.php', ['p' => '1', 'action' => 'delete_project']);
 check('last project cannot be deleted', val('SELECT COUNT(*) FROM projects') === '1');
 
+echo "Payment report\n";
+$today = date('Y-m-d');
+$sum   = fn (): float => (float) val("SELECT COALESCE(SUM(amount), 0) FROM payments WHERE project_id=1");
+$n     = (int) val('SELECT COUNT(*) FROM payments WHERE project_id=1');
+$total = $sum();
+check('real paid orders are counted once, failed and test ones not', val("SELECT COUNT(*) FROM payments WHERE order_id='ORDER_1' AND project_id=1") === '1'
+    && val("SELECT COUNT(*) FROM payments WHERE order_id IN ('ORDER_FAILED', 'X2') OR order_id LIKE 'TEST_%'") === '0');
+$p = order('=cmd|calc');
+$p['data']['order']['customer_details']['customer_name'] = '=HYPERLINK("x")';
+webhook($p, $signed($p));
+usleep(500000);
+$p = order('SAMPLE_1');
+$p['data']['form']['form_url'] = 'https://payments-test.cashfree.com/forms/webhook-trial-1';
+webhook($p, $signed($p));
+usleep(500000);
+check('Cashfree sample webhook is not money', (int) val('SELECT COUNT(*) FROM payments WHERE project_id=1') === $n + 1 && $sum() === $total + 22);
+[, $out] = http("$app/dashboard.php?p=1");
+check('dashboard shows today, week and month totals', str_contains($out, 'This week') && str_contains($out, '₹' . number_format($sum(), 2)));
+[, $out] = http("$app/dashboard.php?p=1&from=2000-01-01&to=2000-01-31");
+check('custom date range filters', str_contains($out, 'No payments in these dates'));
+[$code, $csv] = http("$app/report.php?p=1&from=$today&to=$today");
+check('CSV report downloads with rows and total', $code === 200 && str_contains($csv, 'ORDER_1') && str_contains($csv, 'Total amount') && str_contains($csv, number_format($sum(), 2, '.', '')));
+check('spreadsheet formulas are neutralised', str_contains($csv, "'=HYPERLINK") && str_contains($csv, "'=cmd|calc"));
+[, $csv] = http("$app/report.php?p=1&from=$today&to=$today&type=daily");
+check('day-wise summary downloads', str_contains($csv, "$today," . val('SELECT COUNT(*) FROM payments WHERE project_id=1') . ','));
+$before = val('SELECT COUNT(*) FROM payments');
+form('dashboard.php', ['p' => '1', 'action' => 'clear_logs']);
+check('clearing logs keeps the money report', val('SELECT COUNT(*) FROM payments') === $before && val('SELECT COUNT(*) FROM webhook_logs WHERE project_id=1') === '0');
+$p = order('AFTER_CLEAR');
+webhook($p, $signed($p));
+usleep(500000);
+pdo()->exec("DELETE FROM payments; DELETE FROM settings WHERE k = 'payments_backfilled'");
+http("$app/dashboard.php");
+check('older webhooks are filled into the report once', val("SELECT group_concat(order_id) FROM payments") === 'AFTER_CLEAR' && val('SELECT meta_sent FROM payments') === '1');
+
 echo "Token and logout\n";
 $old = val("SELECT webhook_token FROM projects WHERE id=1");
 form('dashboard.php', ['action' => 'regenerate']);
@@ -232,6 +267,8 @@ check('old token stops working', $code === 401);
 form('logout.php', []);
 [, $out] = http("$app/dashboard.php");
 check('logout protects dashboard', str_contains($out, 'Sign in'));
+[, $out] = http("$app/report.php?p=1");
+check('report needs login', str_contains($out, 'Sign in') && !str_contains($out, 'Order ID'));
 for ($i = 0; $i < 6; $i++) {
     [, $html] = http("$app/index.php");
     [, $out] = http("$app/index.php", http_build_query(['csrf' => csrf($html), 'username' => TEST_USER, 'password' => 'wrong']));

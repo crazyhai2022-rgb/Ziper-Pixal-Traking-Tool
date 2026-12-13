@@ -66,6 +66,23 @@ function db(): PDO
     )');
     // One row per Purchase already sent (or being sent). Key is "projectId|eventId", so a retry never double counts.
     $pdo->exec('CREATE TABLE IF NOT EXISTS sent_events (event_id TEXT PRIMARY KEY, state TEXT NOT NULL, updated_at INTEGER NOT NULL)');
+    // Money received, one row per order. Never pruned, so reports stay correct.
+    $pdo->exec('CREATE TABLE IF NOT EXISTS payments (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        project_id INTEGER NOT NULL,
+        order_key TEXT NOT NULL,
+        order_id TEXT,
+        payment_id TEXT,
+        amount REAL NOT NULL,
+        currency TEXT NOT NULL,
+        paid_at INTEGER NOT NULL,
+        name TEXT,
+        email TEXT,
+        phone TEXT,
+        meta_sent INTEGER NOT NULL DEFAULT 0,
+        UNIQUE (project_id, order_key)
+    )');
+    $pdo->exec('CREATE INDEX IF NOT EXISTS idx_payments_time ON payments (project_id, paid_at)');
     $pdo->exec('CREATE TABLE IF NOT EXISTS login_attempts (ip TEXT NOT NULL, at INTEGER NOT NULL)');
 
     // Upgrade from the single-project version of this app.
@@ -185,6 +202,7 @@ function regenerate_token(int $id): void
 function delete_project(int $id): void
 {
     db()->prepare('DELETE FROM webhook_logs WHERE project_id = ?')->execute([$id]);
+    db()->prepare('DELETE FROM payments WHERE project_id = ?')->execute([$id]);
     db()->prepare('DELETE FROM sent_events WHERE event_id LIKE ?')->execute([$id . '|%']);
     db()->prepare('DELETE FROM projects WHERE id = ?')->execute([$id]);
 }

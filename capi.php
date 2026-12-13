@@ -5,6 +5,7 @@ declare(strict_types=1);
 defined('APP') || exit;
 
 require_once __DIR__ . '/db.php';
+require_once __DIR__ . '/stats.php';
 
 /** Cashfree signature = base64( HMAC-SHA256( timestamp + rawBody, secretKey ) ) */
 function cashfree_signature(string $rawBody, string $timestamp, string $secret): string
@@ -187,7 +188,7 @@ function finish_log(int $logId, string $status, string $message, ?string $reques
 /** Send the Purchase event for a stored webhook log (used by webhook.php and the Retry button). */
 function process_log(int $logId): array
 {
-    $stmt = db()->prepare('SELECT raw_payload, project_id FROM webhook_logs WHERE id = ?');
+    $stmt = db()->prepare('SELECT raw_payload, project_id, source FROM webhook_logs WHERE id = ?');
     $stmt->execute([$logId]);
     $row     = $stmt->fetch() ?: ['raw_payload' => '', 'project_id' => 0];
     $payload = json_decode((string) $row['raw_payload'], true);
@@ -207,6 +208,11 @@ function process_log(int $logId): array
     if (($p['order_id'] === '' && $p['payment_id'] === '') || $p['amount'] === null) {
         return finish_log($logId, 'failed', 'Order ID or amount is missing in the payload.');
     }
+    // Count the money first: it is real even if Meta is not set up or rejects the event.
+    $isReal = ($row['source'] ?? '') === 'cashfree';
+    if ($isReal) {
+        record_payment((int) $project['id'], $p);
+    }
     if ($project['pixel_id'] === '' || $project['access_token'] === '') {
         return finish_log($logId, 'failed', 'Save Meta Pixel ID and Access Token for this project, then press Retry.');
     }
@@ -217,6 +223,10 @@ function process_log(int $logId): array
     }
     $key = $project['id'] . '|' . $event['event_id'];
     if (!claim_event($key)) {
+        if ($isReal) {
+            record_payment((int) $project['id'], $p, true);
+        }
+
         return finish_log($logId, 'duplicate', 'This order was already sent to Meta, so it was skipped.');
     }
 
@@ -226,6 +236,9 @@ function process_log(int $logId): array
         db()->prepare("UPDATE sent_events SET state = 'sent', updated_at = ? WHERE event_id = ?")->execute([time(), $key]);
     } else {
         db()->prepare('DELETE FROM sent_events WHERE event_id = ?')->execute([$key]);
+    }
+    if ($ok && $isReal) {
+        record_payment((int) $project['id'], $p, true);
     }
 
     return finish_log(
