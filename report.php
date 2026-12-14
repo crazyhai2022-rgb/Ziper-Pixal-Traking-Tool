@@ -48,12 +48,12 @@ if ($daily) {
         $row([$d['date'], $d['count'], number_format($d['total'], 2, '.', ''), $d['currency']]);
     }
 } else {
-    $row(['Date', 'Time', 'Order ID', 'Payment ID', 'Customer Name', 'Email', 'Phone', 'Amount', 'Currency', 'Sent to Meta']);
+    $row(['Date', 'Time', 'Order ID', 'Payment ID', 'Customer Name', 'Email', 'Phone', 'Amount', 'Currency', 'Sent to Meta', 'Gateway']);
     foreach ($rows as $r) {
         $row([
             date('Y-m-d', (int) $r['paid_at']), date('H:i:s', (int) $r['paid_at']), $r['order_id'], $r['payment_id'],
             $r['name'], $r['email'], $r['phone'], number_format((float) $r['amount'], 2, '.', ''), $r['currency'],
-            $r['meta_sent'] ? 'Yes' : 'No',
+            $r['meta_sent'] ? 'Yes' : 'No', ucfirst((string) $r['gateway']),
         ]);
     }
 }

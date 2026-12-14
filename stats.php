@@ -18,9 +18,13 @@ function record_payment(int $projectId, array $p, bool $sentToMeta = false): voi
         return;
     }
     db()->prepare('INSERT OR IGNORE INTO payments
-        (project_id, order_key, order_id, payment_id, amount, currency, paid_at, name, email, phone)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-        ->execute([$projectId, $key, $p['order_id'], $p['payment_id'], $p['amount'], $p['currency'], $p['time'], $p['name'], $p['email'], $p['phone']]);
+        (project_id, order_key, order_id, payment_id, amount, currency, paid_at, name, email, phone, gateway)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+        ->execute([$projectId, $key, $p['order_id'], $p['payment_id'], $p['amount'], $p['currency'], $p['time'], $p['name'], $p['email'], $p['phone'], $p['gateway'] ?? 'cashfree']);
+    // A later event (for example payment_link.paid) can carry the name the first one did not have.
+    if ($p['name'] !== '') {
+        db()->prepare("UPDATE payments SET name = ? WHERE project_id = ? AND order_key = ? AND name = ''")->execute([$p['name'], $projectId, $key]);
+    }
     if ($sentToMeta) {
         db()->prepare('UPDATE payments SET meta_sent = 1 WHERE project_id = ? AND order_key = ?')->execute([$projectId, $key]);
     }
@@ -34,13 +38,13 @@ function backfill_payments(): void
     }
     // Rejected (bad signature) and ignored (unpaid) webhooks are not counted.
     $logs = db()->query("SELECT project_id, status, raw_payload, received_at FROM webhook_logs
-        WHERE source = 'cashfree' AND status IN ('success', 'failed', 'duplicate', 'received') ORDER BY id");
+        WHERE source <> 'simulator' AND status IN ('success', 'failed', 'duplicate', 'received') ORDER BY id");
     foreach ($logs->fetchAll() as $log) {
         $payload = json_decode((string) $log['raw_payload'], true);
         if (!is_array($payload)) {
             continue;
         }
-        $p = parse_cashfree_payload($payload);
+        $p = parse_payload($payload);
         if ($p['paid']) {
             $p['time'] = min($p['time'], (int) $log['received_at']);
             record_payment((int) $log['project_id'], $p, in_array($log['status'], ['success', 'duplicate'], true));
@@ -76,6 +80,7 @@ function period_presets(): array
         'This week'  => [$day($week), $day($today)],
         'This month' => [$day($month), $day($today)],
         'Last month' => [$day($month->modify('-1 month')), $day($month->modify('-1 day'))],
+        'All time'   => ['2000-01-01', $day($today)],
     ];
 }
 
@@ -115,6 +120,25 @@ function recent_payments(int $projectId, int $limit = 10): array
     $stmt->execute([$projectId]);
 
     return $stmt->fetchAll();
+}
+
+/** One page of the payment history, newest first. @return array{0: array, 1: int} rows and total matches */
+function payment_history(int $projectId, string $from, string $to, string $search, int $page, int $perPage = 25): array
+{
+    $where  = 'project_id = ? AND paid_at BETWEEN ? AND ?';
+    $params = [$projectId, ...range_timestamps($from, $to)];
+    if ($search !== '') {
+        $like   = '%' . addcslashes($search, '%_\\') . '%';
+        $where .= " AND (name LIKE ? ESCAPE '\\' OR email LIKE ? ESCAPE '\\' OR phone LIKE ? ESCAPE '\\'
+            OR order_id LIKE ? ESCAPE '\\' OR payment_id LIKE ? ESCAPE '\\')";
+        array_push($params, $like, $like, $like, $like, $like);
+    }
+    $count = db()->prepare("SELECT COUNT(*) FROM payments WHERE $where");
+    $count->execute($params);
+    $stmt = db()->prepare("SELECT * FROM payments WHERE $where ORDER BY paid_at DESC, id DESC LIMIT $perPage OFFSET " . (max(1, $page) - 1) * $perPage);
+    $stmt->execute($params);
+
+    return [$stmt->fetchAll(), (int) $count->fetchColumn()];
 }
 
 /** One row per day and currency (only days that had payments), newest first. */

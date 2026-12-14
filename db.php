@@ -7,7 +7,8 @@ defined('APP') || exit;
 require_once __DIR__ . '/config.php';
 
 /** Columns of a project that the dashboard is allowed to change. */
-const PROJECT_FIELDS = ['name', 'pixel_id', 'access_token', 'cashfree_secret', 'test_event_code', 'currency', 'action_source'];
+const PROJECT_FIELDS = ['name', 'pixel_id', 'access_token', 'cashfree_secret', 'test_event_code', 'currency', 'action_source',
+    'gateway', 'razorpay_secret', 'avatar'];
 
 function db(): PDO
 {
@@ -90,18 +91,12 @@ function db(): PDO
     if (!in_array('project_id', $columns, true)) {
         $pdo->exec('ALTER TABLE webhook_logs ADD COLUMN project_id INTEGER');
     }
-    foreach (['retry_count', 'retried_at'] as $column) {
-        if (!in_array($column, $columns, true)) {
-            try {
-                $pdo->exec("ALTER TABLE webhook_logs ADD COLUMN $column INTEGER NOT NULL DEFAULT 0");
-            } catch (PDOException $e) {
-                // Another request added it at the same moment.
-                if (!str_contains($e->getMessage(), 'duplicate column')) {
-                    throw $e;
-                }
-            }
-        }
-    }
+    add_column($pdo, 'webhook_logs', 'retry_count', 'INTEGER NOT NULL DEFAULT 0');
+    add_column($pdo, 'webhook_logs', 'retried_at', 'INTEGER NOT NULL DEFAULT 0');
+    add_column($pdo, 'projects', 'gateway', "TEXT NOT NULL DEFAULT 'cashfree'");
+    add_column($pdo, 'projects', 'razorpay_secret', "TEXT NOT NULL DEFAULT ''");
+    add_column($pdo, 'projects', 'avatar', 'INTEGER NOT NULL DEFAULT 0');
+    add_column($pdo, 'payments', 'gateway', "TEXT NOT NULL DEFAULT 'cashfree'");
     $pdo->exec('CREATE INDEX IF NOT EXISTS idx_logs_project ON webhook_logs (project_id, id)');
 
     $pdo->exec('INSERT OR IGNORE INTO settings (k, v) VALUES (\'app_key\', \'' . bin2hex(random_bytes(24)) . '\')');
@@ -111,6 +106,22 @@ function db(): PDO
     @chmod(DB_FILE, 0600);
 
     return $pdo;
+}
+
+/** Adds a column to an existing database. Safe to call on every request. */
+function add_column(PDO $pdo, string $table, string $column, string $type): void
+{
+    if (in_array($column, array_column($pdo->query("PRAGMA table_info($table)")->fetchAll(), 'name'), true)) {
+        return;
+    }
+    try {
+        $pdo->exec("ALTER TABLE $table ADD COLUMN $column $type");
+    } catch (PDOException $e) {
+        // Another request added it at the same moment.
+        if (!str_contains($e->getMessage(), 'duplicate column')) {
+            throw $e;
+        }
+    }
 }
 
 /**
@@ -189,8 +200,9 @@ function project_by_token(string $token): ?array
 
 function create_project(string $name): int
 {
-    db()->prepare('INSERT INTO projects (name, webhook_token, created_at) VALUES (?, ?, ?)')
-        ->execute([$name, bin2hex(random_bytes(24)), time()]);
+    $avatar = (int) db()->query('SELECT COUNT(*) FROM projects')->fetchColumn() % 10;
+    db()->prepare('INSERT INTO projects (name, webhook_token, avatar, created_at) VALUES (?, ?, ?, ?)')
+        ->execute([$name, bin2hex(random_bytes(24)), $avatar, time()]);
 
     return (int) db()->lastInsertId();
 }

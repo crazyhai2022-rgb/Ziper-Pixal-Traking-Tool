@@ -32,6 +32,16 @@ Sirf Cashfree se aayi successful payments ginti hain (test events nahi). Refund 
 
 Koi payment Meta tak na pahunche (status `received` ya `failed`), to agla webhook aane par app use dobara bhejta hai: zyada se zyada 5 baar, har baar thoda ruk kar (turant, 1 ghanta, 6 ghante, 24 ghante, 48 ghante), aur sirf 6 din tak (Meta 7 din se purane events nahi leta). Naya webhook na aaye to dobara koshish bhi nahi hogi.
 
+## Interface
+
+Dashboard (totals, chart, poori payment history, search, download), Settings (naam aur DP, gateway, Meta, test) aur Logs. Har project ke liye 10 avatar me se DP chuno.
+
+## Razorpay
+
+Settings → **Connect payment gateway** → Razorpay chuno. Ek project ek hi gateway leta hai; dono chahiye to do project banao.
+
+Razorpay Dashboard → Accounts & Settings → Webhooks → Add New Webhook: project ka URL, apna Secret (yahi Settings me bhi save karo), event **payment.captured** (Payment Links ke liye **payment_link.paid** bhi). Live mode use karo.
+
 ## Hostinger deployment checklist
 
 1. hPanel me subdomain banao, jaise `capi.yourdomain.com`, aur uska SSL on karo.

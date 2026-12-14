@@ -1,5 +1,5 @@
 <?php
-/** Public endpoint for Cashfree. URL: webhook.php?token=SECRET */
+/** Public endpoint for Cashfree and Razorpay. URL: webhook.php?token=SECRET */
 declare(strict_types=1);
 
 define('APP', true);
@@ -58,25 +58,35 @@ if (strlen($raw) > MAX_BODY_BYTES) {
 // The dashboard test button proves itself with a header only this server can compute.
 $simHeader   = (string) ($_SERVER['HTTP_X_SIMULATOR_SIGNATURE'] ?? '');
 $isSimulator = $simHeader !== '' && hash_equals(hash_hmac('sha256', $raw, setting('app_key')), $simHeader);
-$source      = $isSimulator ? 'simulator' : 'cashfree';
+$gateway     = $project['gateway'] === 'razorpay' ? 'razorpay' : 'cashfree';
+$source      = $isSimulator ? 'simulator' : $gateway;
 
-$secret = (string) $project['cashfree_secret'];
+$payload = json_decode($raw, true);
+// Checked first, so the log says what is really wrong when the URL is pasted into the other gateway.
+if (is_array($payload) && !in_array(payload_gateway($payload), ['', $gateway], true)) {
+    insert_log((int) $project['id'], $source, 'rejected', 'This project is set to ' . ucfirst($gateway) . ', but the webhook came from ' . ucfirst(payload_gateway($payload)) . '.', $raw, $payload);
+    reply(400, ['ok' => false, 'error' => 'Wrong payment gateway for this project.']);
+}
+
+$secret = (string) $project[$gateway . '_secret'];
 if ($secret !== '') {
-    $signature = (string) ($_SERVER['HTTP_X_WEBHOOK_SIGNATURE'] ?? '');
-    $timestamp = (string) ($_SERVER['HTTP_X_WEBHOOK_TIMESTAMP'] ?? '');
-    if ($signature === '' || !hash_equals(cashfree_signature($raw, $timestamp, $secret), $signature)) {
-        $decoded = json_decode($raw, true);
-        insert_log((int) $project['id'], $source, 'rejected', 'Signature check failed. Check the Cashfree Secret Key.', $raw, is_array($decoded) ? $decoded : []);
+    if ($gateway === 'razorpay') {
+        $signature = (string) ($_SERVER['HTTP_X_RAZORPAY_SIGNATURE'] ?? '');
+        $expected  = razorpay_signature($raw, $secret);
+    } else {
+        $signature = (string) ($_SERVER['HTTP_X_WEBHOOK_SIGNATURE'] ?? '');
+        $expected  = cashfree_signature($raw, (string) ($_SERVER['HTTP_X_WEBHOOK_TIMESTAMP'] ?? ''), $secret);
+    }
+    if ($signature === '' || !hash_equals($expected, $signature)) {
+        insert_log((int) $project['id'], $source, 'rejected', 'Signature check failed. Check the ' . ucfirst($gateway) . ' secret in Settings.', $raw, is_array($payload) ? $payload : []);
         reply(401, ['ok' => false, 'error' => 'Invalid signature.']);
     }
 }
 
-$payload = json_decode($raw, true);
 if (!is_array($payload)) {
     insert_log((int) $project['id'], $source, 'rejected', 'Body is not valid JSON.', $raw);
     reply(400, ['ok' => false, 'error' => 'Invalid JSON.']);
 }
-
 // Save first, so nothing is lost even if the Meta call crashes.
 $logId = insert_log((int) $project['id'], $source, 'received', 'Waiting to be sent.', $raw, $payload);
 

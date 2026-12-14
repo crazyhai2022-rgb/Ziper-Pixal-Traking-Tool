@@ -18,6 +18,72 @@ function str_value(mixed $value): string
     return is_scalar($value) ? trim((string) $value) : '';
 }
 
+/** Razorpay signature = hex( HMAC-SHA256( rawBody, webhookSecret ) ) */
+function razorpay_signature(string $rawBody, string $secret): string
+{
+    return hash_hmac('sha256', $rawBody, $secret);
+}
+
+/** Which gateway a payload came from, or '' if it looks like neither. */
+function payload_gateway(array $payload): string
+{
+    if (($payload['entity'] ?? null) === 'event' && isset($payload['event'])) {
+        return 'razorpay';
+    }
+
+    return isset($payload['data'], $payload['type']) ? 'cashfree' : '';
+}
+
+function parse_payload(array $payload, string $defaultCurrency = 'INR'): array
+{
+    return payload_gateway($payload) === 'razorpay'
+        ? parse_razorpay_payload($payload, $defaultCurrency)
+        : parse_cashfree_payload($payload, $defaultCurrency);
+}
+
+/** Razorpay events payment.captured, order.paid and payment_link.paid. Amounts arrive in paise. */
+function parse_razorpay_payload(array $payload, string $defaultCurrency = 'INR'): array
+{
+    $arr     = static fn (mixed $v): array => is_array($v) ? $v : [];
+    $body    = $arr($payload['payload'] ?? null);
+    $payment = $arr($arr($body['payment'] ?? null)['entity'] ?? null);
+    $link    = $arr($arr($arr($body['payment_link'] ?? null)['entity'] ?? null)['customer'] ?? null);
+    $notes   = $arr($payment['notes'] ?? null);
+    $event   = str_value($payload['event'] ?? '');
+
+    $first = static function (mixed ...$values): string {
+        foreach ($values as $value) {
+            $value = str_value($value);
+            // void@razorpay.com is a filler address, not the customer's.
+            if ($value !== '' && $value !== 'void@razorpay.com') {
+                return $value;
+            }
+        }
+
+        return '';
+    };
+
+    $paymentId = str_value($payment['id'] ?? '');
+    $amount    = $payment['amount'] ?? null;
+    $time      = (int) ($payment['created_at'] ?? 0);
+
+    return [
+        'type'       => $event,
+        'paid'       => in_array($event, ['payment.captured', 'order.paid', 'payment_link.paid'], true)
+                        && ($payment['status'] ?? '') === 'captured',
+        // The same order id arrives in all three events, so one payment is only counted once.
+        'order_id'   => $first($payment['order_id'] ?? '', $paymentId),
+        'payment_id' => $paymentId,
+        'amount'     => is_numeric($amount) ? round((float) $amount / 100, 2) : null,
+        'currency'   => strtoupper($first($payment['currency'] ?? '', $defaultCurrency)),
+        'time'       => $time > 0 ? min($time, time()) : time(),
+        'name'       => $first($link['name'] ?? '', $notes['name'] ?? '', $notes['customer_name'] ?? '', $arr($payment['card'] ?? null)['name'] ?? ''),
+        'email'      => $first($payment['email'] ?? '', $link['email'] ?? '', $notes['email'] ?? ''),
+        'phone'      => $first($payment['contact'] ?? '', $link['contact'] ?? '', $notes['phone'] ?? ''),
+        'source_url' => '',
+    ];
+}
+
 /**
  * Handles both webhook shapes:
  *  - Payment Forms:    type PAYMENT_FORM_ORDER_WEBHOOK, data.order.order_status = PAID
@@ -201,7 +267,7 @@ function process_log(int $logId): array
         return finish_log($logId, 'failed', 'Stored payload is not valid JSON.');
     }
 
-    $p = parse_cashfree_payload($payload, (string) $project['currency']);
+    $p = parse_payload($payload, (string) $project['currency']);
     if (!$p['paid']) {
         return finish_log($logId, 'ignored', 'Not a successful payment (type: ' . ($p['type'] ?: 'missing') . ').');
     }
@@ -209,7 +275,8 @@ function process_log(int $logId): array
         return finish_log($logId, 'failed', 'Order ID or amount is missing in the payload.');
     }
     // Count the money first: it is real even if Meta is not set up or rejects the event.
-    $isReal = ($row['source'] ?? '') === 'cashfree';
+    $isReal = ($row['source'] ?? 'simulator') !== 'simulator';
+    $p['gateway'] = payload_gateway($payload) ?: 'cashfree';
     if ($isReal) {
         record_payment((int) $project['id'], $p);
     }
@@ -261,7 +328,7 @@ function retry_stuck(int $limit = 2): int
     $waits = [0, 3600, 6 * 3600, 24 * 3600, 48 * 3600]; // wait before try 1, 2, 3, 4, 5
     $now   = time();
     $stmt  = db()->prepare("SELECT id, retry_count, retried_at, raw_payload FROM webhook_logs
-        WHERE source = 'cashfree' AND status IN ('received', 'failed') AND retry_count < ?
+        WHERE source <> 'simulator' AND status IN ('received', 'failed') AND retry_count < ?
           AND received_at BETWEEN ? AND ? ORDER BY retry_count, id LIMIT 50");
     // The 5 minute minimum keeps us away from webhooks that are still being processed.
     $stmt->execute([count($waits), $now - 6 * 86400, $now - 300]);
@@ -308,7 +375,7 @@ function mask_phone(string $phone): string
 function insert_log(int $projectId, string $source, string $status, string $message, string $raw, array $payload = []): int
 {
     $project = project($projectId);
-    $p       = parse_cashfree_payload($payload, (string) ($project['currency'] ?? 'INR'));
+    $p       = parse_payload($payload, (string) ($project['currency'] ?? 'INR'));
     db()->prepare('INSERT INTO webhook_logs
         (project_id, received_at, source, event_type, order_id, payment_id, amount, currency, email_masked, phone_masked, status, message, raw_payload)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')

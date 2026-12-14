@@ -11,7 +11,7 @@ Target: <SUBDOMAIN> (jaise capi.mydomain.com)
 Steps:
 1. Repo ka README.md padho.
 2. Subdomain check karo (na ho to banane se pehle mujhse pucho). PHP 8.2+ aur SSL on hona chahiye.
-3. Sirf ye files subdomain ke root folder me upload karo: .htaccess, index.php, dashboard.php, webhook.php, logout.php, config.php, db.php, auth.php, capi.php. data/, tests/, .git upload mat karna.
+3. Sirf ye files subdomain ke root folder me upload karo: .htaccess, index.php, dashboard.php, webhook.php, logout.php, config.php, db.php, auth.php, capi.php, stats.php, report.php, ui.php, view_home.php, view_settings.php, view_logs.php. data/, tests/, .git upload mat karna.
 4. Us folder me pehle se koi file ho to delete ya overwrite karne se pehle mujhe list dikhao.
 5. Verify karo:
    - https://<SUBDOMAIN>/ par setup/login page khulta hai

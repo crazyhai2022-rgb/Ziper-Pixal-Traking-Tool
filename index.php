@@ -62,7 +62,7 @@ page_header($isSetup ? 'Setup' : 'Login');
 <main class="flex min-h-screen items-center justify-center p-4">
   <form method="post" class="w-full max-w-sm space-y-4 rounded-2xl bg-white p-8 shadow-lg">
     <div>
-      <h1 class="text-xl font-bold">Cashfree → Meta CAPI</h1>
+      <h1 class="text-xl font-bold">⚡ PayTrack</h1>
       <p class="text-sm text-slate-500"><?= $isSetup ? 'Create your admin account' : 'Sign in to your dashboard' ?></p>
     </div>
     <?php if ($error !== ''): ?>

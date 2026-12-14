@@ -131,7 +131,7 @@ check('wrong setup key refused', str_contains($out, 'Wrong setup key'));
 check('missing CSRF token refused', $code === 403);
 $key = trim((string) file_get_contents("$tmp/data/setup_key.txt"));
 [, $out] = http("$app/index.php", http_build_query(['csrf' => csrf($html), 'setup_key' => $key, 'username' => TEST_USER, 'password' => TEST_PASS]));
-check('admin created and logged in', str_contains($out, 'Webhook URL'));
+check('admin created and logged in', str_contains($out, 'Payment history'));
 check('password stored hashed', password_verify(TEST_PASS, val("SELECT v FROM settings WHERE k='admin_hash'")));
 
 echo "Settings and simulator\n";
@@ -208,7 +208,8 @@ $calls = meta_calls();
 $call  = end($calls);
 check('project B uses its own pixel and token', $call['uri'] === '/v25.0/9999999/events' && $call['post']['access_token'] === 'b-token' && $call['post']['test_event_code'] === 'TESTB');
 check('logs stay in their own project', val("SELECT COUNT(*) FROM webhook_logs WHERE project_id=2") === '1' && val("SELECT COUNT(*) FROM webhook_logs WHERE order_id='ORDER_1' AND project_id=1 AND status='success'") === '1');
-[, $out] = http("$app/dashboard.php?p=2");
+[, $out] = http("$app/dashboard.php?p=2&tab=logs");
+check('logs page renders completely', str_contains($out, '</html>'));
 check('dashboard shows only project B logs', str_contains($out, 'ORDER_1') && !str_contains($out, 'ORDER_2') && str_contains($out, 'Client A') && str_contains($out, 'Client B'));
 $p = order('ORDER_A_ONLY');
 webhook($p, $signed($p), null, 1);
@@ -243,7 +244,7 @@ check('Cashfree sample webhook is not money', (int) val('SELECT COUNT(*) FROM pa
 [, $out] = http("$app/dashboard.php?p=1");
 check('dashboard shows today, week and month totals', str_contains($out, 'This week') && str_contains($out, '₹' . number_format($sum(), 2)));
 $todayCount = (int) val('SELECT COUNT(*) FROM payments WHERE project_id=1');
-check('today shows transaction count and recent payments', str_contains($out, "$todayCount transactions") && str_contains($out, 'Recent payments')
+check('today shows transaction count and recent payments', str_contains($out, "$todayCount transactions") && str_contains($out, 'Payment history')
     && str_contains($out, '=HYPERLINK(&quot;x&quot;)') && str_contains($out, '✓ Successful'));
 [, $out] = http("$app/dashboard.php?p=1&from=2000-01-01&to=2000-01-31");
 check('custom date range filters', str_contains($out, 'No payments in these dates'));
@@ -289,6 +290,58 @@ pdo()->exec("UPDATE webhook_logs SET status = 'failed', retried_at = " . time() 
 $trigger('TRIGGER_3');
 check('next try waits before running again', val("SELECT status || retry_count FROM webhook_logs WHERE order_id='STUCK_1'") === 'failed1');
 
+echo "Profile and search\n";
+[, $out] = form('dashboard.php', ['p' => '1', 'action' => 'save', 'name' => 'Renamed Shop', 'avatar' => '7']);
+check('project can be renamed and given a photo', val('SELECT name || avatar FROM projects WHERE id=1') === 'Renamed Shop7' && str_contains($out, 'Renamed Shop') && str_contains($out, 'aria-label="Zoya"'));
+check('profile save keeps other settings', val('SELECT pixel_id FROM projects WHERE id=1') === '1234567890' && val('SELECT access_token FROM projects WHERE id=1') !== '');
+[, $out] = http("$app/dashboard.php?p=1&q=AFTER_CLEAR");
+check('payment history can be searched', str_contains($out, 'AFTER_CLEAR') && !str_contains($out, 'TRIGGER_1'));
+[, $out] = http("$app/dashboard.php?p=1&q=%25zzz");
+check('search text is not a wildcard', str_contains($out, 'Nothing matches'));
+
+echo "Razorpay\n";
+[, $out] = form('dashboard.php', ['action' => 'new_project', 'name' => 'Razor Shop', 'gateway' => 'razorpay']);
+$rp = (int) val("SELECT id FROM projects WHERE name='Razor Shop'");
+check('razorpay project created', val("SELECT gateway FROM projects WHERE id=$rp") === 'razorpay' && str_contains($out, 'payment.captured'));
+form('dashboard.php', ['p' => (string) $rp, 'action' => 'save', 'pixel_id' => '7777', 'access_token' => 'rp-token', 'razorpay_secret' => 'rp-secret', 'test_event_code' => 'TESTRP', 'action_source' => 'website']);
+$rzp = function (string $event, string $id, string $status = 'captured', array $extra = []): array {
+    return ['entity' => 'event', 'event' => $event, 'created_at' => time(), 'payload' => ['payment' => ['entity' => [
+        'id' => 'pay_' . $id, 'order_id' => 'order_' . $id, 'amount' => 12550, 'currency' => 'INR', 'status' => $status,
+        'email' => 'Buyer@Example.com', 'contact' => '+919812345678', 'notes' => [], 'created_at' => time() - 5,
+    ]]] + $extra];
+};
+$sign = fn (array $p, string $secret = 'rp-secret'): array => ['X-Razorpay-Signature: ' . hash_hmac('sha256', (string) json_encode($p, JSON_UNESCAPED_SLASHES | JSON_PRESERVE_ZERO_FRACTION), $secret)];
+$p = $rzp('payment.captured', 'A1');
+[$code] = webhook($p, $sign($p, 'wrong'), null, $rp);
+check('wrong razorpay signature gives 401', $code === 401);
+[$code] = webhook($p, $sign($p), null, $rp);
+usleep(700000);
+$calls = meta_calls();
+$call  = end($calls);
+$sent  = json_decode($call['post']['data'], true)[0];
+check('razorpay payment reaches its own pixel', $code === 200 && status_of('order_A1', $rp) === 'success' && $call['uri'] === '/v25.0/7777/events');
+check('paise become rupees and PII is hashed', $sent['custom_data']['value'] === 125.5 && $sent['user_data']['em'][0] === hash('sha256', 'buyer@example.com') && $sent['user_data']['ph'][0] === hash('sha256', '919812345678'));
+$before = count(meta_calls());
+$p = $rzp('payment_link.paid', 'A1', 'captured', ['payment_link' => ['entity' => ['customer' => ['name' => 'Link Buyer']]]]);
+webhook($p, $sign($p), null, $rp);
+usleep(700000);
+check('second event for the same payment is not counted or sent twice', count(meta_calls()) === $before
+    && val("SELECT COUNT(*) || name || gateway FROM payments WHERE project_id=$rp") === '1Link Buyerrazorpay');
+$p = $rzp('payment.failed', 'A2', 'failed');
+webhook($p, $sign($p), null, $rp);
+usleep(500000);
+check('failed payment ignored', status_of('order_A2', $rp) === 'ignored');
+$p = order('CF_ON_RAZOR');
+[$code] = webhook($p, $sign($p), null, $rp);
+check('cashfree webhook on a razorpay project is refused', $code === 400 && val("SELECT COUNT(*) FROM payments WHERE order_id='CF_ON_RAZOR'") === '0');
+[$code] = webhook($rzp('payment.captured', 'B1'), [], null, 1);
+check('razorpay webhook cannot enter a cashfree project', $code === 400 && val("SELECT COUNT(*) FROM payments WHERE order_id='order_B1'") === '0');
+[, $out] = form('dashboard.php', ['p' => (string) $rp, 'action' => 'test']);
+check('razorpay test button works and is not counted as money', str_contains($out, 'Test passed') && val("SELECT COUNT(*) FROM payments WHERE project_id=$rp") === '1');
+[, $csv] = http("$app/report.php?p=$rp&from=$today&to=$today");
+check('report names the gateway', str_contains($csv, 'Razorpay') && str_contains($csv, '125.50'));
+form('dashboard.php', ['p' => (string) $rp, 'action' => 'delete_project']);
+
 echo "Token and logout\n";
 $old = val("SELECT webhook_token FROM projects WHERE id=1");
 form('dashboard.php', ['action' => 'regenerate']);
@@ -327,6 +380,7 @@ $script = 'define("APP", true); require "db.php"; require "capi.php"; $p = proje
     . 'claim_event("1|OLD_ORDER"), count(projects())]);';
 $result = json_decode((string) shell_exec('cd ' . escapeshellarg($root) . ' && APP_DATA_DIR=' . escapeshellarg($legacyDir) . ' ' . escapeshellarg(PHP_BINARY) . ' -r ' . escapeshellarg($script) . ' 2>&1'), true);
 check('old token, pixel, secrets and currency move into project 1', $result && array_slice($result, 1, 6) === ['oldtoken123', '555', 'old-access', 'old-secret', 'USD', 'other']);
+check('upgraded project stays on Cashfree with a photo', str_contains((string) shell_exec('cd ' . escapeshellarg($root) . ' && APP_DATA_DIR=' . escapeshellarg($legacyDir) . ' ' . escapeshellarg(PHP_BINARY) . ' -r ' . escapeshellarg('define("APP", true); require "db.php"; $p = project(1); echo $p["gateway"] . $p["avatar"];')), 'cashfree0'));
 check('old logs and sent events belong to project 1', $result && $result[7] === 1 && $result[8] === true);
 check('old orders are still not sent twice', $result && $result[9] === false && $result[10] === 1);
 
@@ -336,7 +390,7 @@ foreach ($servers as $server) {
     proc_terminate($server);
 }
 $log = (string) @file_get_contents("$tmp/server.log");
-check('no PHP warnings or errors', !preg_match('/(Warning|Fatal|Deprecated|Notice):/', $log));
+check('no PHP warnings or errors', !preg_match('/(Warning|Fatal error|Deprecated|Notice):/', $log));
 if ($failures) {
     echo $log;
 }
