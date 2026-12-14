@@ -242,6 +242,9 @@ usleep(500000);
 check('Cashfree sample webhook is not money', (int) val('SELECT COUNT(*) FROM payments WHERE project_id=1') === $n + 1 && $sum() === $total + 22);
 [, $out] = http("$app/dashboard.php?p=1");
 check('dashboard shows today, week and month totals', str_contains($out, 'This week') && str_contains($out, '₹' . number_format($sum(), 2)));
+$todayCount = (int) val('SELECT COUNT(*) FROM payments WHERE project_id=1');
+check('today shows transaction count and recent payments', str_contains($out, "$todayCount transactions") && str_contains($out, 'Recent payments')
+    && str_contains($out, '=HYPERLINK(&quot;x&quot;)') && str_contains($out, '✓ Successful'));
 [, $out] = http("$app/dashboard.php?p=1&from=2000-01-01&to=2000-01-31");
 check('custom date range filters', str_contains($out, 'No payments in these dates'));
 [$code, $csv] = http("$app/report.php?p=1&from=$today&to=$today");

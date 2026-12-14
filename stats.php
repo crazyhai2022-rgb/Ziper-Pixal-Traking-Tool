@@ -108,6 +108,15 @@ function payment_rows(int $projectId, string $from, string $to): array
     return $stmt->fetchAll();
 }
 
+/** @return array<int, array<string, mixed>> the latest payments of a project, newest first */
+function recent_payments(int $projectId, int $limit = 10): array
+{
+    $stmt = db()->prepare('SELECT * FROM payments WHERE project_id = ? ORDER BY paid_at DESC, id DESC LIMIT ' . $limit);
+    $stmt->execute([$projectId]);
+
+    return $stmt->fetchAll();
+}
+
 /** One row per day and currency (only days that had payments), newest first. */
 function daily_totals(array $rows): array
 {

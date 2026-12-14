@@ -289,12 +289,33 @@ page_header($current['name'] . ' · Dashboard');
     <div class="grid gap-3 sm:grid-cols-3">
       <?php foreach (['Today', 'This week', 'This month'] as $label): $t = payment_totals($pid, ...$presets[$label]); ?>
         <div class="rounded-xl border border-slate-200 p-4">
-          <p class="text-xs font-semibold uppercase text-slate-500"><?= $label ?></p>
+          <p class="text-xs font-semibold uppercase text-slate-500"><?= $label === 'Today' ? 'Today’s sales' : $label ?></p>
           <p class="text-2xl font-bold"><?= e(money_list($t['amounts'], $current['currency'])) ?></p>
-          <p class="text-sm text-slate-500"><?= $t['count'] ?> payment<?= $t['count'] === 1 ? '' : 's' ?></p>
+          <p class="text-sm font-semibold text-slate-600"><?= number_format($t['count']) ?> transaction<?= $t['count'] === 1 ? '' : 's' ?></p>
         </div>
       <?php endforeach; ?>
     </div>
+
+    <?php $recent = recent_payments($pid); ?>
+    <h3 class="mt-5 text-xs font-semibold uppercase tracking-widest text-slate-500">Recent payments</h3>
+    <?php if ($recent): ?>
+      <ul class="divide-y">
+        <?php foreach ($recent as $r): ?>
+          <li class="flex items-center justify-between gap-3 py-2">
+            <span class="min-w-0">
+              <span class="block truncate font-medium"><?= e($r['name'] !== '' ? $r['name'] : 'Customer') ?></span>
+              <span class="text-xs text-slate-500"><?= e(date('g:i A, d M y', (int) $r['paid_at'])) ?></span>
+            </span>
+            <span class="shrink-0 text-right">
+              <span class="block font-semibold"><?= e(money((float) $r['amount'], $r['currency'])) ?></span>
+              <span class="text-xs text-green-700">✓ Successful</span>
+            </span>
+          </li>
+        <?php endforeach; ?>
+      </ul>
+    <?php else: ?>
+      <p class="mt-2 text-sm text-slate-500">No payments yet.</p>
+    <?php endif; ?>
 
     <div class="mt-5 flex flex-wrap gap-2">
       <?php foreach ($presets as $label => [$pFrom, $pTo]): $on = $pFrom === $from && $pTo === $to; ?>
@@ -312,7 +333,7 @@ page_header($current['name'] . ' · Dashboard');
     <div class="mt-4 rounded-xl bg-indigo-50 p-4">
       <p class="text-xs font-semibold uppercase text-indigo-700"><?= e(date('d M Y', strtotime($from))) ?> – <?= e(date('d M Y', strtotime($to))) ?></p>
       <p class="text-3xl font-bold"><?= e(money_list($periodTotals['amounts'], $current['currency'])) ?></p>
-      <p class="text-sm text-slate-600"><?= $periodTotals['count'] ?> payment<?= $periodTotals['count'] === 1 ? '' : 's' ?></p>
+      <p class="text-sm text-slate-600"><?= number_format($periodTotals['count']) ?> transaction<?= $periodTotals['count'] === 1 ? '' : 's' ?></p>
       <div class="mt-3 flex flex-wrap gap-2">
         <a href="report.php?<?= e($query) ?>" class="<?= $btn ?>">Download report (CSV)</a>
         <a href="report.php?<?= e($query) ?>&type=daily" class="<?= $btn2 ?>">Download day-wise summary</a>
@@ -321,7 +342,7 @@ page_header($current['name'] . ' · Dashboard');
 
     <?php if ($periodDays): ?>
       <table class="mt-4 w-full text-sm">
-        <thead><tr class="text-left text-xs uppercase text-slate-500"><th class="py-1">Date</th><th>Payments</th><th class="text-right">Amount</th><th class="hidden w-1/3 sm:table-cell"></th></tr></thead>
+        <thead><tr class="text-left text-xs uppercase text-slate-500"><th class="py-1">Date</th><th>Transactions</th><th class="text-right">Amount</th><th class="hidden w-1/3 sm:table-cell"></th></tr></thead>
         <tbody class="divide-y">
           <?php foreach (array_slice($periodDays, 0, 62) as $d): ?>
             <tr>
