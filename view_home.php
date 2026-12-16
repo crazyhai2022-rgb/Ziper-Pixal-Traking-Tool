@@ -43,11 +43,11 @@ $plural = static fn (int $n): string => number_format($n) . ' transaction' . ($n
          class="rounded-full border px-3 py-1 text-xs <?= $on ? 'border-[#0b63ce] bg-[#0b63ce] text-white' : 'border-white/15 text-slate-300 hover:bg-white/5' ?>"><?= $label ?></a>
     <?php endforeach; ?>
   </div>
-  <form method="get" action="dashboard.php#report" class="mt-3 flex flex-wrap items-end gap-3">
+  <form method="get" action="dashboard.php#report" class="mt-3 grid grid-cols-2 items-end gap-3 sm:flex">
     <input type="hidden" name="p" value="<?= $pid ?>">
-    <label class="text-sm font-medium">From<input type="date" name="from" value="<?= $from ?>" class="<?= UI_INPUT ?>"></label>
-    <label class="text-sm font-medium">To<input type="date" name="to" value="<?= $to ?>" class="<?= UI_INPUT ?>"></label>
-    <button class="<?= UI_BTN ?>">Show</button>
+    <label class="min-w-0 text-sm font-medium">From<input type="date" name="from" value="<?= $from ?>" class="<?= UI_INPUT ?>"></label>
+    <label class="min-w-0 text-sm font-medium">To<input type="date" name="to" value="<?= $to ?>" class="<?= UI_INPUT ?>"></label>
+    <button class="<?= UI_BTN ?> col-span-2">Show</button>
   </form>
 
   <div class="mt-5 flex flex-wrap items-end justify-between gap-3">

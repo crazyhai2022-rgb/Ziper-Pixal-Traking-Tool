@@ -168,11 +168,34 @@ function page_header(string $title): void
         . '<script src="https://cdn.tailwindcss.com"></script>'
         . '<style>:root{color-scheme:dark}html{scroll-behavior:smooth}body{background-color:#0a0e17}'
         . '@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}'
-        . 'select option{background:#0f172a}@media(max-width:640px){input,select{font-size:16px!important}}</style>'
+        . 'select option{background:#0f172a}input[type=date]{-webkit-appearance:none;appearance:none;display:block;width:100%;min-width:0;min-height:2.75rem}input[type=date]::-webkit-date-and-time-value{text-align:left}@media(max-width:640px){input,select{font-size:16px!important}}</style>'
         . '</head><body class="min-h-screen text-slate-200 antialiased">';
 }
 
 function page_footer(): void
 {
-    echo '</body></html>';
+    // Show / hide button for every password box.
+    echo '<script nonce="' . csp_nonce() . '">'
+        . <<<'JS'
+document.querySelectorAll('input[type=password]').forEach((input) => {
+  const svg = (inner) => '<svg viewBox="0 0 24 24" class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/>' + inner + '</svg>';
+  const box = document.createElement('span');
+  box.style.cssText = 'position:relative;display:block;flex:1;min-width:0';
+  input.parentNode.insertBefore(box, input);
+  box.appendChild(input);
+  input.style.paddingRight = '2.75rem';
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.style.cssText = 'position:absolute;right:0;bottom:0;top:' + getComputedStyle(input).marginTop + ';width:2.75rem;display:flex;align-items:center;justify-content:center;color:#94a3b8';
+  const paint = () => {
+    const hidden = input.type === 'password';
+    button.innerHTML = svg(hidden ? '' : '<path d="M4 4l16 16"/>');
+    button.setAttribute('aria-label', hidden ? 'Show password' : 'Hide password');
+  };
+  button.addEventListener('click', () => { input.type = input.type === 'password' ? 'text' : 'password'; paint(); });
+  paint();
+  box.appendChild(button);
+});
+JS
+        . '</script></body></html>';
 }

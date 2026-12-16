@@ -354,7 +354,6 @@ page_header($current['name'] . ' · ' . $nav[$tab][1] . ' · SkyPayTrack');
       $tabUrl = 'dashboard.php?p=' . $pid . '&tab=';
     ?>
     <nav class="fixed inset-x-3 bottom-[calc(0.6rem+env(safe-area-inset-bottom))] z-20 mx-auto flex max-w-md items-center gap-0.5 rounded-full bg-[#0b63ce] p-1.5 shadow-lg shadow-black/50 lg:hidden" aria-label="Pages">
-      <a href="index.php" class="mr-0.5 flex h-[50px] w-[50px] shrink-0 items-center justify-center rounded-full bg-white" aria-label="Website home"><img src="logo.png" alt="" class="h-9 w-9"></a>
       <?= $barItem($tabUrl . 'home', 'home', 'Home', $tab === 'home') ?>
       <?= $barItem($tabUrl . 'logs', 'logs', 'Logs', $tab === 'logs') ?>
       <details data-popup class="min-w-0 flex-1">
