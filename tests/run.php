@@ -6,6 +6,7 @@ if (PHP_SAPI !== 'cli') {
     exit;
 }
 
+date_default_timezone_set('Asia/Kolkata'); // same clock as the app, so "today" matches
 $root = dirname(__DIR__);
 $tmp  = sys_get_temp_dir() . '/capi_test_' . bin2hex(random_bytes(4));
 mkdir($tmp);
