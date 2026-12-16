@@ -38,7 +38,7 @@ function save_settings(int $id): void
             return;
         }
     }
-    if (isset($_POST['avatar']) && preg_match('/^[0-9]$/', post('avatar'))) {
+    if (isset($_POST['avatar']) && preg_match('/^([0-9]|[12][0-9])$/', post('avatar'))) {
         $fields['avatar'] = (int) post('avatar');
     }
     if (isset($_POST['pixel_id'])) {
@@ -281,7 +281,7 @@ page_header($current['name'] . ' · ' . $nav[$tab][1] . ' · SkyPayTrack');
           <p class="px-3 pb-1 pt-3 text-[10px] font-semibold uppercase tracking-wider text-slate-500">Projects</p>
           <?php foreach ($allProjects as $item): $active = (int) $item['id'] === $pid; ?>
             <a href="dashboard.php?p=<?= (int) $item['id'] ?>&tab=<?= $tab ?>" class="<?= $row ?> <?= $active ? 'bg-white/[0.07]' : '' ?>">
-              <?= avatar_svg((int) $item['avatar'], 'h-7 w-7') ?><span class="min-w-0 flex-1 truncate"><?= e($item['name']) ?></span><?= $active ? '<span class="text-[#ee6a70]">✓</span>' : '' ?>
+              <?= avatar_svg((int) $item['avatar'], 'h-7 w-7') ?><span class="min-w-0 flex-1 truncate"><?= e($item['name']) ?></span><?= $active ? '<span class="text-[#4ade80]">✓</span>' : '' ?>
             </a>
           <?php endforeach; ?>
           <div class="my-1.5 border-t border-white/10"></div>
@@ -294,7 +294,7 @@ page_header($current['name'] . ' · ' . $nav[$tab][1] . ' · SkyPayTrack');
 
     <nav class="mt-6 hidden space-y-1 lg:block" aria-label="Pages">
       <?php foreach ($nav as $key => [$iconName, $label]): ?>
-        <a href="dashboard.php?p=<?= $pid ?>&tab=<?= $key ?>" class="flex items-center gap-3 rounded-full border px-4 py-2.5 text-sm font-semibold <?= $tab === $key ? 'border-transparent bg-[#bf2c33] text-white' : 'border-transparent text-slate-300 hover:bg-white/5' ?>"><?= icon($iconName) ?> <?= $label ?></a>
+        <a href="dashboard.php?p=<?= $pid ?>&tab=<?= $key ?>" class="flex items-center gap-3 rounded-full border px-4 py-2.5 text-sm font-semibold <?= $tab === $key ? 'border-transparent bg-[#15803d] text-white' : 'border-transparent text-slate-300 hover:bg-white/5' ?>"><?= icon($iconName) ?> <?= $label ?></a>
       <?php endforeach; ?>
       <?php if ($me['is_admin']): ?>
         <a href="admin.php" class="flex items-center gap-3 rounded-full border border-transparent px-4 py-2.5 text-sm font-semibold text-slate-300 hover:bg-white/5"><?= icon('admin') ?> Admin</a>
@@ -314,7 +314,7 @@ page_header($current['name'] . ' · ' . $nav[$tab][1] . ' · SkyPayTrack');
       <?php endforeach; ?>
     </nav>
     <details class="mt-2">
-      <summary class="cursor-pointer rounded-2xl border border-dashed border-red-400/30 px-3 py-2 text-center text-sm font-semibold text-red-300">+ New project</summary>
+      <summary class="cursor-pointer rounded-2xl border border-dashed border-emerald-400/30 px-3 py-2 text-center text-sm font-semibold text-emerald-300">+ New project</summary>
       <form method="post" class="mt-2 space-y-2 rounded-2xl border border-white/10 bg-white/[0.04] p-3">
         <?= $hidden ?><input type="hidden" name="action" value="new_project">
         <label class="block text-sm font-medium">Website or client name<input class="<?= UI_INPUT ?>" name="name" maxlength="60" required placeholder="e.g. Sharma Coaching"></label>
@@ -325,7 +325,7 @@ page_header($current['name'] . ' · ' . $nav[$tab][1] . ' · SkyPayTrack');
     </div>
 
     <div class="mt-auto hidden items-center gap-3 rounded-2xl border border-white/10 bg-white/[0.04] p-3 lg:flex">
-      <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#bf2c33] font-bold text-white"><?= e(mb_strtoupper(mb_substr($myName, 0, 1))) ?></span>
+      <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#15803d] font-bold text-white"><?= e(mb_strtoupper(mb_substr($myName, 0, 1))) ?></span>
       <span class="min-w-0 flex-1"><span class="block truncate text-sm font-semibold text-white"><?= e($myName) ?></span></span>
       <form method="post" action="logout.php"><?= csrf_field() ?><button class="rounded-xl p-2 text-slate-300 hover:bg-white/10" aria-label="Logout" title="Logout"><?= icon('logout') ?></button></form>
     </div>
@@ -347,19 +347,19 @@ page_header($current['name'] . ' · ' . $nav[$tab][1] . ' · SkyPayTrack');
     <?php
       $barItem = static function (string $href, string $iconName, string $label, bool $on): string {
           // The open page sits under a curved notch with a red outline.
-          $notch = $on ? '<svg class="pointer-events-none absolute -left-[22%] top-0 h-full w-[144%]" viewBox="0 0 100 62" preserveAspectRatio="none" aria-hidden="true">'
-              . '<path d="M0 61.5C19 61.5 13 4 34 4H66C87 4 81 61.5 100 61.5" fill="#1b1b1d" stroke="#d3262f" stroke-width="1.6" vector-effect="non-scaling-stroke"/></svg>' : '';
+          $notch = $on ? '<svg class="pointer-events-none absolute -left-[10%] top-0 h-full w-[120%] [view-transition-name:tab-notch]" viewBox="0 0 100 62" preserveAspectRatio="none" aria-hidden="true">'
+              . '<path d="M0 60C17 60 11 5 33 5H67C89 5 83 60 100 60" fill="#1b1b1d" stroke="#22c55e" stroke-width="1.6" vector-effect="non-scaling-stroke"/></svg>' : '';
 
-          return '<a href="' . e($href) . '" class="relative flex h-full min-w-0 flex-1 flex-col items-center justify-center text-[10px] font-medium '
+          return '<a href="' . e($href) . '" class="relative flex h-full min-w-0 flex-1 flex-col items-center justify-center text-[10px] font-medium transition-colors duration-200 [-webkit-tap-highlight-color:transparent] '
               . ($on ? 'text-white' : 'text-slate-400') . '"' . ($on ? ' aria-current="page"' : '') . '>' . $notch
               . '<span class="relative flex w-full flex-col items-center gap-0.5 ' . ($on ? 'pt-1' : '') . '">'
-              . '<span class="' . ($on ? 'text-[#e0353e]' : '') . '">' . icon($iconName, 'h-[21px] w-[21px]') . '</span>'
-              . '<span class="h-1 w-1 rounded-full ' . ($on ? 'bg-[#e0353e]' : '') . '"></span>'
+              . '<span class="' . ($on ? 'text-[#22c55e]' : '') . '">' . icon($iconName, 'h-[21px] w-[21px]') . '</span>'
+              . '<span class="h-1 w-1 rounded-full ' . ($on ? 'bg-[#22c55e]' : '') . '"></span>'
               . '<span class="max-w-full truncate">' . $label . '</span></span></a>';
       };
       $tabUrl = 'dashboard.php?p=' . $pid . '&tab=';
     ?>
-    <nav class="fixed inset-x-3 bottom-[calc(0.6rem+env(safe-area-inset-bottom))] z-20 mx-auto flex h-[62px] max-w-md items-stretch rounded-full border border-white/[0.06] bg-[#2a2a2c] px-4 shadow-lg shadow-black/60 lg:hidden" aria-label="Pages">
+    <nav class="fixed inset-x-3 bottom-[calc(0.6rem+env(safe-area-inset-bottom))] z-20 mx-auto flex h-[62px] max-w-md items-stretch rounded-[24px] border border-white/[0.06] bg-[#2a2a2c] px-5 shadow-lg shadow-black/60 lg:hidden" aria-label="Pages">
       <?= $barItem($tabUrl . 'home', 'home', 'Home', $tab === 'home') ?>
       <?= $barItem($tabUrl . 'logs', 'logs', 'Logs', $tab === 'logs') ?>
       <details data-popup class="min-w-0 flex-1 [&>summary]:h-[60px]">

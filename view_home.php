@@ -40,7 +40,7 @@ $plural = static fn (int $n): string => number_format($n) . ' transaction' . ($n
   <div class="flex flex-wrap gap-2">
     <?php foreach ($presets as $label => [$pFrom, $pTo]): $on = $pFrom === $from && $pTo === $to; ?>
       <a href="dashboard.php?p=<?= $pid ?>&from=<?= $pFrom ?>&to=<?= $pTo ?>#report"
-         class="rounded-full border px-3 py-1 text-xs <?= $on ? 'border-[#bf2c33] bg-[#bf2c33] text-white' : 'border-white/15 text-slate-300 hover:bg-white/5' ?>"><?= $label ?></a>
+         class="rounded-full border px-3 py-1 text-xs <?= $on ? 'border-[#15803d] bg-[#15803d] text-white' : 'border-white/15 text-slate-300 hover:bg-white/5' ?>"><?= $label ?></a>
     <?php endforeach; ?>
   </div>
   <form method="get" action="dashboard.php#report" class="mt-3 grid grid-cols-2 items-end gap-3 sm:flex">
@@ -66,7 +66,7 @@ $plural = static fn (int $n): string => number_format($n) . ' transaction' . ($n
     <div class="mt-5 flex h-40 items-end gap-1" aria-label="Amount per day">
       <?php foreach ($chart as $d): $label = date('d M', strtotime($d['date'])) . ': ' . money($d['total'], $d['currency']) . ' · ' . $plural($d['count']); ?>
         <div class="flex h-full min-w-0 flex-1 flex-col justify-end" title="<?= e($label) ?>">
-          <div class="w-full max-w-[3rem] self-center rounded-t-md bg-[#bf2c33]" style="height: <?= $maxDay > 0 ? max(3, round($d['total'] / $maxDay * 100)) : 0 ?>%"></div>
+          <div class="w-full max-w-[3rem] self-center rounded-t-md bg-[#15803d]" style="height: <?= $maxDay > 0 ? max(3, round($d['total'] / $maxDay * 100)) : 0 ?>%"></div>
         </div>
       <?php endforeach; ?>
     </div>
@@ -76,7 +76,7 @@ $plural = static fn (int $n): string => number_format($n) . ' transaction' . ($n
       <span><?= e(date('d M', strtotime($chart[count($chart) - 1]['date']))) ?></span>
     </div>
     <details class="mt-3">
-      <summary class="cursor-pointer text-sm font-semibold text-red-300">Day-wise table</summary>
+      <summary class="cursor-pointer text-sm font-semibold text-emerald-300">Day-wise table</summary>
       <table class="mt-2 w-full text-sm">
         <thead><tr class="text-left text-xs uppercase text-slate-400"><th class="py-1">Date</th><th>Transactions</th><th class="text-right">Amount</th></tr></thead>
         <tbody class="divide-y divide-white/10">
@@ -106,7 +106,7 @@ $plural = static fn (int $n): string => number_format($n) . ' transaction' . ($n
     <ul class="mt-2 divide-y divide-white/10">
       <?php foreach ($history as $r): $name = $r['name'] !== '' ? $r['name'] : 'Customer'; ?>
         <li class="flex items-center gap-3 py-3">
-          <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-red-400/15 font-bold text-red-200"><?= e(mb_strtoupper(mb_substr($name, 0, 1))) ?></span>
+          <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-emerald-400/15 font-bold text-emerald-200"><?= e(mb_strtoupper(mb_substr($name, 0, 1))) ?></span>
           <span class="min-w-0 flex-1">
             <span class="block truncate font-semibold"><?= e($name) ?></span>
             <span class="block truncate text-xs text-slate-400"><?= e($r['phone'] !== '' ? $r['phone'] : $r['email']) ?> · <?= e($r['order_id']) ?></span>
@@ -115,7 +115,7 @@ $plural = static fn (int $n): string => number_format($n) . ' transaction' . ($n
           <span class="shrink-0 text-right">
             <span class="block font-bold"><?= e(money((float) $r['amount'], $r['currency'])) ?></span>
             <span class="block text-xs font-semibold text-emerald-300">✓ Successful</span>
-            <span class="text-xs <?= $r['meta_sent'] ? 'text-red-300' : 'text-amber-300' ?>"><?= $r['meta_sent'] ? 'Sent to Meta' : 'Not sent to Meta' ?></span>
+            <span class="text-xs <?= $r['meta_sent'] ? 'text-emerald-300' : 'text-amber-300' ?>"><?= $r['meta_sent'] ? 'Sent to Meta' : 'Not sent to Meta' ?></span>
           </span>
         </li>
       <?php endforeach; ?>

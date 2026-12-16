@@ -92,7 +92,7 @@ page_header($isSetup ? 'Setup' : 'Login');
     </label>
     <button class="<?= UI_BTN ?> w-full py-3"><?= $isSetup ? 'Create account' : 'Login' ?></button>
     <?php if (!$isSetup && signups_open()): ?>
-      <p class="text-center text-sm text-slate-300">Don't have an account? <a class="font-semibold text-red-300 hover:underline" href="signup.php">Sign up</a></p>
+      <p class="text-center text-sm text-slate-300">Don't have an account? <a class="font-semibold text-emerald-300 hover:underline" href="signup.php">Sign up</a></p>
     <?php endif; ?>
   </form>
 </main>

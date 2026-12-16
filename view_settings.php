@@ -26,15 +26,18 @@ $secretField = static function (string $key, string $label) use ($current): void
     <label class="block max-w-md text-sm font-medium">Project name<input class="<?= UI_INPUT ?>" name="name" maxlength="60" required value="<?= e($current['name']) ?>"></label>
     <fieldset>
       <legend class="mb-2 text-sm font-medium">Choose a photo (DP)</legend>
-      <div class="flex flex-wrap gap-3">
-        <?php foreach (avatar_list() as $i => [$avatarName]): ?>
-          <label class="cursor-pointer text-center text-xs">
-            <input type="radio" name="avatar" value="<?= $i ?>" class="peer sr-only" <?= (int) $current['avatar'] === $i ? 'checked' : '' ?>>
-            <span class="block rounded-full p-1 ring-2 ring-transparent peer-checked:ring-red-400 peer-focus-visible:ring-indigo-300"><?= avatar_svg($i, 'h-14 w-14') ?></span>
-            <?= $avatarName ?>
-          </label>
-        <?php endforeach; ?>
-      </div>
+      <?php $i = 0; foreach (avatar_groups() as $group => $names): ?>
+        <p class="mb-2 mt-4 text-xs font-medium text-slate-400"><?= e($group) ?></p>
+        <div class="grid grid-cols-5 gap-x-1 gap-y-3 sm:flex sm:flex-wrap sm:gap-3">
+          <?php foreach ($names as $avatarName): ?>
+            <label class="min-w-0 cursor-pointer text-center text-[10px] sm:w-[4.5rem] sm:text-xs">
+              <input type="radio" name="avatar" value="<?= $i ?>" class="peer sr-only" <?= (int) $current['avatar'] === $i ? 'checked' : '' ?>>
+              <span class="mx-auto block w-fit rounded-full p-0.5 ring-2 ring-transparent peer-checked:ring-emerald-400 peer-focus-visible:ring-emerald-200"><?= avatar_svg($i++, 'h-12 w-12 sm:h-14 sm:w-14') ?></span>
+              <?= e($avatarName) ?>
+            </label>
+          <?php endforeach; ?>
+        </div>
+      <?php endforeach; ?>
     </fieldset>
     <button class="<?= UI_BTN ?>">Save profile</button>
   </form>
@@ -49,7 +52,7 @@ $secretField = static function (string $key, string $label) use ($current): void
       <?php foreach (['cashfree' => ['Cashfree', 'Payment Forms and Payment Gateway'], 'razorpay' => ['Razorpay', 'Checkout, Payment Links and Pages']] as $key => [$title, $note]): ?>
         <label class="cursor-pointer">
           <input type="radio" name="gateway" value="<?= $key ?>" class="peer sr-only" <?= $current['gateway'] === $key ? 'checked' : '' ?>>
-          <span class="block rounded-2xl border-2 border-white/10 p-4 peer-checked:border-red-400 peer-checked:bg-red-400/10 peer-focus-visible:ring-2">
+          <span class="block rounded-2xl border-2 border-white/10 p-4 peer-checked:border-emerald-400 peer-checked:bg-emerald-400/10 peer-focus-visible:ring-2">
             <span class="block font-bold"><?= $title ?></span><span class="text-xs text-slate-400"><?= $note ?></span>
           </span>
         </label>

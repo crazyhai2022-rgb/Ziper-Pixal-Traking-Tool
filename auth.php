@@ -166,7 +166,7 @@ function page_header(string $title): void
         . '<title>' . e($title) . '</title>'
         . '<link rel="icon" type="image/png" href="logo.png"><link rel="apple-touch-icon" href="logo.png">'
         . '<script src="https://cdn.tailwindcss.com"></script>'
-        . '<style>:root{color-scheme:dark}html{scroll-behavior:smooth}body{background-color:#0e0e10}'
+        . '<style>:root{color-scheme:dark}html{scroll-behavior:smooth}@view-transition{navigation:auto}::view-transition-group(*){animation-duration:.28s;animation-timing-function:cubic-bezier(.3,.7,.2,1)}body{background-color:#0e0e10}'
         . '@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}'
         . 'select option{background:#1f1f22}input[type=date]{-webkit-appearance:none;appearance:none;display:block;width:100%;min-width:0;min-height:2.75rem}input[type=date]::-webkit-date-and-time-value{text-align:left}@media(max-width:640px){input,select{font-size:16px!important}}</style>'
         . '</head><body class="min-h-screen text-slate-200 antialiased">';

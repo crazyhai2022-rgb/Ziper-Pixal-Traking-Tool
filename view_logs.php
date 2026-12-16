@@ -50,7 +50,7 @@ $badge = [
             <span class="justify-self-start rounded-full px-2 py-1 text-xs font-semibold capitalize <?= $badge[$log['status']] ?? '' ?>"><?= e($log['status']) ?></span>
           </div>
           <details class="mt-1" data-log>
-            <summary class="cursor-pointer text-xs text-red-300">View Raw Payload &amp; Response</summary>
+            <summary class="cursor-pointer text-xs text-emerald-300">View Raw Payload &amp; Response</summary>
             <p class="my-2 text-xs"><?= e($log['message']) ?><?= $log['http_code'] !== null ? ' (HTTP ' . e($log['http_code']) . ')' : '' ?></p>
             <div class="grid gap-2 md:grid-cols-3">
               <div><h3 class="mb-1 text-xs font-semibold">From <?= e($log['source'] === 'simulator' ? $gatewayName : ucfirst($log['source'])) ?></h3><pre class="<?= UI_PRE ?>"><?= e($pretty($log['raw_payload'])) ?></pre></div>

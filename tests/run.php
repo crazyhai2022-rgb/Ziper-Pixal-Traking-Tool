@@ -292,7 +292,7 @@ check('next try waits before running again', val("SELECT status || retry_count F
 
 echo "Profile and search\n";
 [, $out] = form('dashboard.php', ['p' => '1', 'action' => 'save', 'name' => 'Renamed Shop', 'avatar' => '7']);
-check('project can be renamed and given a photo', val('SELECT name || avatar FROM projects WHERE id=1') === 'Renamed Shop7' && str_contains($out, 'Renamed Shop') && str_contains($out, 'aria-label="Zoya"'));
+check('project can be renamed and given a photo', val('SELECT name || avatar FROM projects WHERE id=1') === 'Renamed Shop7' && str_contains($out, 'Renamed Shop') && str_contains($out, 'aria-label="Ira"'));
 check('profile save keeps other settings', val('SELECT pixel_id FROM projects WHERE id=1') === '1234567890' && val('SELECT access_token FROM projects WHERE id=1') !== '');
 [, $out] = http("$app/dashboard.php?p=1&q=AFTER_CLEAR");
 check('payment history can be searched', str_contains($out, 'AFTER_CLEAR') && !str_contains($out, 'TRIGGER_1'));
