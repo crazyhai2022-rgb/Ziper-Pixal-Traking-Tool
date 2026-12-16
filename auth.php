@@ -19,8 +19,9 @@ function base_url(): string
         return rtrim(APP_URL, '/');
     }
     $host = (string) ($_SERVER['HTTP_HOST'] ?? 'localhost');
-    if (!preg_match('/^[a-z0-9.\-]+(:\d+)?$/i', $host)) {
-        $host = 'localhost';
+    // The Host header comes from the visitor, so only known names are trusted.
+    if (!preg_match('/^[a-z0-9.\-]+(:\d+)?$/i', $host) || !in_array(strtolower(explode(':', $host)[0]), ALLOWED_HOSTS, true)) {
+        $host = ALLOWED_HOSTS[0];
     }
     $dir = rtrim(str_replace('\\', '/', dirname((string) ($_SERVER['SCRIPT_NAME'] ?? '/'))), '/');
 
@@ -93,19 +94,48 @@ function post(string $key): string
     return is_string($value) ? trim($value) : '';
 }
 
-function is_logged_in(): bool
+/** The signed-in user's row, or null. Blocking a user or changing their password ends their sessions. */
+function current_user(): ?array
 {
-    // Changing the password hash (or wiping the database) ends old sessions.
-    $hash = setting('admin_hash');
+    if (!isset($_SESSION['uid'], $_SESSION['auth'])) {
+        return null;
+    }
+    $stmt = db()->prepare('SELECT * FROM users WHERE id = ? AND blocked = 0');
+    $stmt->execute([(int) $_SESSION['uid']]);
+    $user = $stmt->fetch();
 
-    return $hash !== '' && isset($_SESSION['auth']) && hash_equals(hash('sha256', $hash), (string) $_SESSION['auth']);
+    return $user && hash_equals(hash('sha256', $user['password_hash']), (string) $_SESSION['auth']) ? $user : null;
 }
 
-function log_in(): void
+function is_logged_in(): bool
+{
+    return current_user() !== null;
+}
+
+function log_in(array $user): void
 {
     session_regenerate_id(true);
-    $_SESSION['auth'] = hash('sha256', setting('admin_hash'));
+    $_SESSION['uid']  = (int) $user['id'];
+    $_SESSION['auth'] = hash('sha256', $user['password_hash']);
     unset($_SESSION['csrf']);
+}
+
+/** Find a user by email address or username. */
+function find_user(string $login): ?array
+{
+    $login = mb_strtolower(trim($login));
+    if ($login === '') {
+        return null;
+    }
+    $stmt = db()->prepare('SELECT * FROM users WHERE email = ? OR username = ? LIMIT 1');
+    $stmt->execute([$login, $login]);
+
+    return $stmt->fetch() ?: null;
+}
+
+function signups_open(): bool
+{
+    return setting('admin_hash') !== '' && setting('signups_open', '1') === '1';
 }
 
 /** Max 5 failed attempts per IP in 15 minutes. */
@@ -131,12 +161,17 @@ function e(mixed $value): string
 function page_header(string $title): void
 {
     echo '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">'
-        . '<meta name="viewport" content="width=device-width, initial-scale=1">'
-        . '<meta name="robots" content="noindex, nofollow">'
+        . '<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">'
+        . '<meta name="theme-color" content="#070a14">'
         . '<title>' . e($title) . '</title>'
-        . '<link rel="icon" href="data:,">'
+        . '<link rel="icon" type="image/svg+xml" href="logo.svg">'
         . '<script src="https://cdn.tailwindcss.com"></script>'
-        . '</head><body class="min-h-screen bg-slate-100 text-slate-800 antialiased">';
+        . '<style>:root{color-scheme:dark}body{background-color:#070a14;background-image:'
+        . 'radial-gradient(60rem 30rem at 85% -10%,rgba(6,182,212,.20),transparent 60%),'
+        . 'radial-gradient(50rem 30rem at -10% 10%,rgba(139,92,246,.22),transparent 60%),'
+        . 'radial-gradient(50rem 30rem at 50% 115%,rgba(37,99,235,.20),transparent 60%);background-attachment:fixed}'
+        . 'select option{background:#0f172a}@media(max-width:640px){input,select{font-size:16px!important}}</style>'
+        . '</head><body class="min-h-screen text-slate-200 antialiased">';
 }
 
 function page_footer(): void

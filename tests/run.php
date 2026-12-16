@@ -123,14 +123,14 @@ function status_of(string $orderId, int $project = 1): string
 }
 
 echo "Setup and login\n";
-[, $html] = http("$app/index.php");
+[, $html] = http("$app/login.php");
 check('first run shows setup', str_contains($html, 'Setup key'));
-[, $out] = http("$app/index.php", http_build_query(['csrf' => csrf($html), 'setup_key' => 'wrong', 'username' => TEST_USER, 'password' => TEST_PASS]));
+[, $out] = http("$app/login.php", http_build_query(['csrf' => csrf($html), 'setup_key' => 'wrong', 'username' => TEST_USER, 'password' => TEST_PASS]));
 check('wrong setup key refused', str_contains($out, 'Wrong setup key'));
-[$code] = http("$app/index.php", http_build_query(['username' => TEST_USER, 'password' => TEST_PASS]));
+[$code] = http("$app/login.php", http_build_query(['username' => TEST_USER, 'password' => TEST_PASS]));
 check('missing CSRF token refused', $code === 403);
 $key = trim((string) file_get_contents("$tmp/data/setup_key.txt"));
-[, $out] = http("$app/index.php", http_build_query(['csrf' => csrf($html), 'setup_key' => $key, 'username' => TEST_USER, 'password' => TEST_PASS]));
+[, $out] = http("$app/login.php", http_build_query(['csrf' => csrf($html), 'setup_key' => $key, 'username' => TEST_USER, 'password' => TEST_PASS]));
 check('admin created and logged in', str_contains($out, 'Payment history'));
 check('password stored hashed', password_verify(TEST_PASS, val("SELECT v FROM settings WHERE k='admin_hash'")));
 
@@ -342,6 +342,57 @@ check('razorpay test button works and is not counted as money', str_contains($ou
 check('report names the gateway', str_contains($csv, 'Razorpay') && str_contains($csv, '125.50'));
 form('dashboard.php', ['p' => (string) $rp, 'action' => 'delete_project']);
 
+echo "Accounts\n";
+$jar = $tmp . '/cookies';
+[, $out] = http("$app/dashboard.php?p=1");
+check('admin sees the admin panel link', str_contains($out, 'admin.php'));
+[$code, $out] = http("$app/admin.php");
+check('admin panel opens for admin', $code === 200 && str_contains($out, 'New sign ups'));
+check('existing projects belong to the admin', val('SELECT COUNT(*) FROM projects WHERE user_id <> 1') === '0');
+rename($jar, "$jar.admin");
+[, $html] = http("$app/index.php");
+check('public home page shows the website', str_contains($html, 'SkyPayTrack') && str_contains($html, 'signup.php'));
+[, $html] = http("$app/signup.php");
+$person = ['name' => 'New Person', 'email' => 'New@Example.com', 'category' => 'E-commerce', 'password' => 'another-test-pass'];
+[, $out] = http("$app/signup.php", http_build_query(['csrf' => csrf($html), 'password' => 'short'] + $person));
+check('short password refused', str_contains($out, 'at least 8') && val('SELECT COUNT(*) FROM users') === '1');
+[, $out] = http("$app/signup.php", http_build_query(['csrf' => csrf($html)] + $person));
+$other = (int) val("SELECT id FROM users WHERE email='new@example.com'");
+check('sign up creates the account with category and logs in', $other > 1 && val("SELECT category FROM users WHERE id=$other") === 'E-commerce' && str_contains($out, 'Payment history'));
+check('password is hashed', password_verify('another-test-pass', val("SELECT password_hash FROM users WHERE id=$other")));
+check('new user gets an empty project of their own', val("SELECT COUNT(*) FROM projects WHERE user_id=$other") === '1' && !str_contains($out, 'Renamed Shop') && !str_contains($out, 'TRIGGER_1'));
+$theirs = val('SELECT webhook_token FROM projects WHERE id=1');
+foreach (['home', 'settings', 'logs'] as $tabName) {
+    [, $out] = http("$app/dashboard.php?p=1&tab=$tabName");
+    check("new user cannot read someone else's $tabName", !str_contains($out, $theirs) && !str_contains($out, 'Renamed Shop') && !str_contains($out, 'TRIGGER_1') && !str_contains($out, '1234567890'));
+}
+[$code, $out] = http("$app/report.php?p=1&from=2000-01-01&to=2100-01-01");
+check("new user cannot download someone else's report", $code === 404 && !str_contains($out, 'Order ID'));
+foreach (['save' => ['name' => 'Hacked'], 'regenerate' => [], 'clear_logs' => [], 'delete_project' => [], 'test' => []] as $action => $extra) {
+    [$code] = form('dashboard.php', ['p' => '1', 'action' => $action] + $extra);
+    check("new user cannot $action someone else's project", $code === 403);
+}
+check('that project is unchanged', val("SELECT name || webhook_token FROM projects WHERE id=1") === 'Renamed Shop' . $theirs);
+[$code] = http("$app/admin.php");
+check('admin panel is closed to normal users', $code === 403);
+[$code] = form('admin.php', ['action' => 'password', 'id' => '1', 'password' => 'stolen-password']);
+check('normal user cannot change the admin password', $code === 403);
+rename($jar, "$jar.user");
+rename("$jar.admin", $jar);
+form('admin.php', ['action' => 'block', 'id' => (string) $other]);
+rename($jar, "$jar.admin");
+rename("$jar.user", $jar);
+[, $out] = http("$app/dashboard.php");
+check('blocked user is signed out', str_contains($out, 'Sign in to your dashboard'));
+rename("$jar.admin", $jar);
+form('admin.php', ['action' => 'signups', 'open' => '0']);
+rename($jar, "$jar.admin");
+@unlink($jar);
+[, $out] = http("$app/signup.php");
+check('closed sign ups show no form', str_contains($out, 'sign ups are closed') && !str_contains($out, 'name="password"'));
+@unlink($jar);
+rename("$jar.admin", $jar);
+
 echo "Token and logout\n";
 $old = val("SELECT webhook_token FROM projects WHERE id=1");
 form('dashboard.php', ['action' => 'regenerate']);
@@ -349,12 +400,12 @@ form('dashboard.php', ['action' => 'regenerate']);
 check('old token stops working', $code === 401);
 form('logout.php', []);
 [, $out] = http("$app/dashboard.php");
-check('logout protects dashboard', str_contains($out, 'Sign in'));
+check('logout protects dashboard', str_contains($out, 'Sign in to your dashboard'));
 [, $out] = http("$app/report.php?p=1");
-check('report needs login', str_contains($out, 'Sign in') && !str_contains($out, 'Order ID'));
+check('report needs login', str_contains($out, 'Sign in to your dashboard') && !str_contains($out, 'Order ID'));
 for ($i = 0; $i < 6; $i++) {
-    [, $html] = http("$app/index.php");
-    [, $out] = http("$app/index.php", http_build_query(['csrf' => csrf($html), 'username' => TEST_USER, 'password' => 'wrong']));
+    [, $html] = http("$app/login.php");
+    [, $out] = http("$app/login.php", http_build_query(['csrf' => csrf($html), 'username' => TEST_USER, 'password' => 'wrong']));
 }
 check('brute force is throttled', str_contains($out, 'Too many attempts'));
 
@@ -377,7 +428,7 @@ unset($old);
 $script = 'define("APP", true); require "db.php"; require "capi.php"; $p = project(1); '
     . 'echo json_encode([$p["name"], $p["webhook_token"], $p["pixel_id"], $p["access_token"], $p["cashfree_secret"], $p["currency"], $p["action_source"], '
     . '(int) db()->query("SELECT project_id FROM webhook_logs")->fetchColumn(), (bool) db()->query("SELECT 1 FROM sent_events WHERE event_id = \'1|OLD_ORDER\'")->fetchColumn(), '
-    . 'claim_event("1|OLD_ORDER"), count(projects())]);';
+    . 'claim_event("1|OLD_ORDER"), count(projects(1))]);';
 $result = json_decode((string) shell_exec('cd ' . escapeshellarg($root) . ' && APP_DATA_DIR=' . escapeshellarg($legacyDir) . ' ' . escapeshellarg(PHP_BINARY) . ' -r ' . escapeshellarg($script) . ' 2>&1'), true);
 check('old token, pixel, secrets and currency move into project 1', $result && array_slice($result, 1, 6) === ['oldtoken123', '555', 'old-access', 'old-secret', 'USD', 'other']);
 check('upgraded project stays on Cashfree with a photo', str_contains((string) shell_exec('cd ' . escapeshellarg($root) . ' && APP_DATA_DIR=' . escapeshellarg($legacyDir) . ' ' . escapeshellarg(PHP_BINARY) . ' -r ' . escapeshellarg('define("APP", true); require "db.php"; $p = project(1); echo $p["gateway"] . $p["avatar"];')), 'cashfree0'));

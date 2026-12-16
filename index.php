@@ -1,91 +1,90 @@
 <?php
-/** First-run setup and login. */
+/** Public home page of SkyPayTrack. */
 declare(strict_types=1);
 
 define('APP', true);
 require __DIR__ . '/auth.php';
+require __DIR__ . '/ui.php';
 
 start_app_session();
 
-if (is_logged_in()) {
-    header('Location: dashboard.php');
+if (setting('admin_hash') === '') {
+    header('Location: login.php');
     exit;
 }
 
-$isSetup = setting('admin_hash') === '';
-$keyFile = DATA_DIR . '/setup_key.txt';
-$error   = '';
+$signedIn = is_logged_in();
+$signup   = signups_open();
+[$ctaLink, $ctaText] = $signedIn ? ['dashboard.php', 'Open dashboard'] : ($signup ? ['signup.php', 'Create free account'] : ['login.php', 'Login']);
 
-// Only someone with file access to the hosting account can create the admin.
-if ($isSetup && !is_file($keyFile)) {
-    file_put_contents($keyFile, bin2hex(random_bytes(12)) . "\n");
-    @chmod($keyFile, 0600);
-}
-
-if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
-    csrf_check();
-    $username = post('username');
-    $password = is_string($_POST['password'] ?? null) ? $_POST['password'] : '';
-
-    if (too_many_attempts()) {
-        $error = 'Too many attempts. Wait 15 minutes.';
-    } elseif ($isSetup) {
-        if (!hash_equals(trim((string) file_get_contents($keyFile)), post('setup_key'))) {
-            record_failed_attempt();
-            $error = 'Wrong setup key. Copy it from data/setup_key.txt.';
-        } elseif ($username === '' || strlen($password) < 10) {
-            $error = 'Enter a username and a password of at least 10 characters.';
-        } else {
-            // INSERT OR IGNORE: the first admin wins if two setups race.
-            db()->prepare("INSERT OR IGNORE INTO settings (k, v) VALUES ('admin_hash', ?)")
-                ->execute([password_hash($password, PASSWORD_DEFAULT)]);
-            set_setting('admin_user', $username);
-            @unlink($keyFile);
-            log_in();
-            header('Location: dashboard.php');
-            exit;
-        }
-    } elseif (hash_equals(setting('admin_user'), $username) && password_verify($password, setting('admin_hash'))) {
-        log_in();
-        header('Location: dashboard.php');
-        exit;
-    } else {
-        record_failed_attempt();
-        $error = 'Wrong username or password.';
-    }
-}
-
-$input = 'mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-200';
-
-page_header($isSetup ? 'Setup' : 'Login');
+page_header('SkyPayTrack · Payment tracking and Meta Conversions API');
 ?>
-<main class="flex min-h-screen items-center justify-center p-4">
-  <form method="post" class="w-full max-w-sm space-y-4 rounded-2xl bg-white p-8 shadow-lg">
+<header class="mx-auto flex max-w-6xl items-center justify-between px-4 py-5">
+  <?= brand('text-base sm:text-lg') ?>
+  <nav class="flex items-center gap-2">
+    <?php if (!$signedIn): ?><a class="<?= UI_BTN2 ?>" href="login.php">Login</a><?php endif; ?>
+    <a class="<?= UI_BTN ?> <?= $signedIn ? '' : 'hidden sm:inline-block' ?>" href="<?= $ctaLink ?>"><?= $signedIn ? 'Dashboard' : $ctaText ?></a>
+  </nav>
+</header>
+
+<main class="mx-auto max-w-6xl px-4">
+  <section class="grid items-center gap-10 py-12 lg:grid-cols-2 lg:py-20">
     <div>
-      <h1 class="text-xl font-bold">⚡ PayTrack</h1>
-      <p class="text-sm text-slate-500"><?= $isSetup ? 'Create your admin account' : 'Sign in to your dashboard' ?></p>
+      <p class="inline-block rounded-full border border-cyan-400/30 bg-cyan-400/10 px-3 py-1 text-xs font-semibold text-cyan-200">Cashfree · Razorpay · Meta Conversions API</p>
+      <h1 class="mt-5 text-4xl font-extrabold leading-tight text-white sm:text-5xl">Every payment tracked. <span class="bg-gradient-to-r from-cyan-300 to-violet-400 bg-clip-text text-transparent">Every sale sent to Meta.</span></h1>
+      <p class="mt-5 max-w-xl text-lg text-slate-300">Connect your payment gateway once. SkyPayTrack sends each successful payment to your Meta Pixel as a Purchase, server to server, and shows your sales in one clean dashboard.</p>
+      <div class="mt-8 flex flex-wrap gap-3">
+        <a class="<?= UI_BTN ?> px-6 py-3" href="<?= $ctaLink ?>"><?= $ctaText ?> →</a>
+        <a class="<?= UI_BTN2 ?> px-6 py-3" href="#how">How it works</a>
+      </div>
     </div>
-    <?php if ($error !== ''): ?>
-      <p class="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700"><?= e($error) ?></p>
-    <?php endif; ?>
-    <?= csrf_field() ?>
-    <?php if ($isSetup): ?>
-      <label class="block text-sm font-medium">Setup key
-        <input class="<?= $input ?>" name="setup_key" required autocomplete="off">
-        <span class="mt-1 block text-xs font-normal text-slate-500">Open <code>data/setup_key.txt</code> in Hostinger File Manager and paste it here.</span>
-      </label>
-    <?php endif; ?>
-    <label class="block text-sm font-medium">Username
-      <input class="<?= $input ?>" name="username" required autocomplete="username">
-    </label>
-    <label class="block text-sm font-medium">Password
-      <input class="<?= $input ?>" type="password" name="password" required
-             <?= $isSetup ? 'minlength="10" autocomplete="new-password"' : 'autocomplete="current-password"' ?>>
-    </label>
-    <button class="w-full rounded-lg bg-indigo-600 py-2 font-semibold text-white hover:bg-indigo-700">
-      <?= $isSetup ? 'Create account' : 'Sign in' ?>
-    </button>
-  </form>
+    <div class="rounded-[2rem] border border-white/10 bg-white/[0.05] p-5 shadow-2xl shadow-cyan-500/10 backdrop-blur-xl sm:p-7" aria-hidden="true">
+      <p class="text-xs font-semibold uppercase tracking-widest text-slate-400">Example dashboard</p>
+      <div class="mt-4 grid grid-cols-2 gap-3">
+        <div class="rounded-2xl border border-emerald-400/20 bg-emerald-400/10 p-4"><p class="text-xs text-slate-300">Today's sales</p><p class="mt-1 text-2xl font-extrabold text-white">₹12,450</p><p class="text-xs text-emerald-300">38 transactions</p></div>
+        <div class="rounded-2xl border border-violet-400/20 bg-violet-400/10 p-4"><p class="text-xs text-slate-300">Sent to Meta</p><p class="mt-1 text-2xl font-extrabold text-white">38 / 38</p><p class="text-xs text-violet-300">Purchase events</p></div>
+      </div>
+      <div class="mt-5 flex h-32 items-end gap-2">
+        <?php foreach ([35, 52, 44, 68, 58, 80, 72, 100] as $h): ?>
+          <div class="flex-1 rounded-t-lg bg-gradient-to-t from-blue-600 to-cyan-300" style="height: <?= $h ?>%"></div>
+        <?php endforeach; ?>
+      </div>
+    </div>
+  </section>
+
+  <section class="py-10">
+    <h2 class="text-center text-2xl font-bold text-white sm:text-3xl">Everything in one place</h2>
+    <div class="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      <?php foreach ([
+          ['⚡', 'Server-side tracking', 'Purchases reach Meta from the server, so ad blockers and closed tabs do not lose them.'],
+          ['💳', 'Cashfree and Razorpay', 'Pick your gateway, paste one webhook URL and you are connected.'],
+          ['📊', 'Sales dashboard', 'Today, week, month or any dates, with full payment history and search.'],
+          ['🗂️', 'Multiple projects', 'A separate Pixel, webhook and report for each website or client.'],
+          ['🔁', 'Automatic retry', 'If an event does not reach Meta, it is tried again when new payments arrive.'],
+          ['⬇️', 'CSV reports', 'Download payment lists and day-wise totals for Excel or Google Sheets.'],
+      ] as [$emoji, $title, $text]): ?>
+        <div class="<?= UI_CARD ?>"><p class="text-2xl"><?= $emoji ?></p><h3 class="mt-3 font-bold text-white"><?= $title ?></h3><p class="mt-1 text-sm text-slate-300"><?= $text ?></p></div>
+      <?php endforeach; ?>
+    </div>
+  </section>
+
+  <section class="py-10" id="how">
+    <h2 class="text-center text-2xl font-bold text-white sm:text-3xl">Live in 3 steps</h2>
+    <ol class="mt-8 grid gap-4 md:grid-cols-3">
+      <?php foreach ([['Create a project', 'Sign up and name your website or business.'], ['Connect', 'Paste your webhook URL into Cashfree or Razorpay, and add your Meta Pixel ID and token.'], ['Track', 'Payments appear on your dashboard and go to Meta as Purchase events.']] as $i => [$title, $text]): ?>
+        <li class="<?= UI_CARD ?>"><span class="flex h-10 w-10 items-center justify-center rounded-full bg-gradient-to-br from-blue-600 to-cyan-400 font-bold text-white"><?= $i + 1 ?></span><h3 class="mt-3 font-bold text-white"><?= $title ?></h3><p class="mt-1 text-sm text-slate-300"><?= $text ?></p></li>
+      <?php endforeach; ?>
+    </ol>
+  </section>
+
+  <section class="my-10 rounded-[2rem] border border-white/10 bg-gradient-to-r from-blue-600/30 to-violet-600/30 p-8 text-center backdrop-blur-xl sm:p-12">
+    <h2 class="text-2xl font-bold text-white sm:text-3xl">Start tracking your payments today</h2>
+    <a class="<?= UI_BTN ?> mt-6 px-6 py-3" href="<?= $ctaLink ?>"><?= $ctaText ?> →</a>
+  </section>
 </main>
+
+<footer class="mx-auto max-w-6xl px-4 py-8 text-center text-xs text-slate-500">
+  <p>© <?= date('Y') ?> SkyPayTrack. Not affiliated with or endorsed by Meta, Cashfree or Razorpay.</p>
+</footer>
 <?php
 page_footer();

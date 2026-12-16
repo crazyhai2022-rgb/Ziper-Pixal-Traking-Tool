@@ -8,13 +8,14 @@ require __DIR__ . '/capi.php';
 
 start_app_session();
 
-if (!is_logged_in()) {
-    header('Location: index.php');
+$me = current_user();
+if ($me === null) {
+    header('Location: login.php');
     exit;
 }
 
 $project = project((int) ($_GET['p'] ?? 0));
-if ($project === null) {
+if ($project === null || (int) $project['user_id'] !== (int) $me['id']) {
     http_response_code(404);
     exit('Project not found.');
 }

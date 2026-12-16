@@ -15,6 +15,9 @@ define('DB_FILE', DATA_DIR . '/app.sqlite');
 // Leave empty to auto-detect. Example: 'https://pay.yourdomain.com'
 define('APP_URL', getenv('APP_URL') ?: '');
 
+// Host names this app answers to. Links and the test button never use any other name.
+define('ALLOWED_HOSTS', ['skypaytrack.site', 'www.skypaytrack.site', 'dainty-mediumorchid-turkey-47.hostingersite.com', 'localhost', '127.0.0.1']);
+
 // Meta Graph API version. Meta retires old versions, so bump this about once a year.
 define('GRAPH_API_VERSION', 'v25.0');
 define('GRAPH_API_BASE', getenv('GRAPH_API_BASE') ?: 'https://graph.facebook.com');

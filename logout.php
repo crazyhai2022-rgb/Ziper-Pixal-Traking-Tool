@@ -13,4 +13,4 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
     setcookie(session_name(), '', ['expires' => 1, 'path' => $c['path'], 'secure' => $c['secure'], 'httponly' => true, 'samesite' => 'Strict']);
     session_destroy();
 }
-header('Location: index.php');
+header('Location: login.php');

@@ -42,6 +42,13 @@ Settings → **Connect payment gateway** → Razorpay chuno. Ek project ek hi ga
 
 Razorpay Dashboard → Accounts & Settings → Webhooks → Add New Webhook: project ka URL, apna Secret (yahi Settings me bhi save karo), event **payment.captured** (Payment Links ke liye **payment_link.paid** bhi). Live mode use karo.
 
+## Accounts
+
+- `index.php` public website, `signup.php` naya account, `login.php` login.
+- Har user ko sirf apne projects, payments aur logs dikhte hain.
+- Setup wala account **admin** hai. `admin.php` se accounts dekho, block karo, password badlo, sign ups band/chalu karo.
+- Naye domain par chalana ho to us domain ko `config.php` ke `ALLOWED_HOSTS` me jodo.
+
 ## Hostinger deployment checklist
 
 1. hPanel me subdomain banao, jaise `capi.yourdomain.com`, aur uska SSL on karo.

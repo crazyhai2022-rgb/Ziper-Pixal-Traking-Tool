@@ -14,7 +14,7 @@ $secretField = static function (string $key, string $label) use ($current): void
         <input class="<?= UI_INPUT ?>" type="password" name="<?= $key ?>" autocomplete="new-password" placeholder="<?= $saved ? 'Saved ✓ (leave empty to keep)' : 'Not set' ?>">
       </label>
       <?php if ($saved): ?>
-        <label class="mt-1 flex items-center gap-2 text-xs text-slate-500"><input type="checkbox" name="clear_<?= $key ?>"> Remove saved value</label>
+        <label class="mt-1 flex items-center gap-2 text-xs text-slate-400"><input type="checkbox" name="clear_<?= $key ?>"> Remove saved value</label>
       <?php endif; ?>
     </div>
 <?php };
@@ -30,7 +30,7 @@ $secretField = static function (string $key, string $label) use ($current): void
         <?php foreach (avatar_list() as $i => [$avatarName]): ?>
           <label class="cursor-pointer text-center text-xs">
             <input type="radio" name="avatar" value="<?= $i ?>" class="peer sr-only" <?= (int) $current['avatar'] === $i ? 'checked' : '' ?>>
-            <span class="block rounded-full p-1 ring-2 ring-transparent peer-checked:ring-indigo-600 peer-focus-visible:ring-indigo-300"><?= avatar_svg($i, 'h-14 w-14') ?></span>
+            <span class="block rounded-full p-1 ring-2 ring-transparent peer-checked:ring-cyan-400 peer-focus-visible:ring-indigo-300"><?= avatar_svg($i, 'h-14 w-14') ?></span>
             <?= $avatarName ?>
           </label>
         <?php endforeach; ?>
@@ -42,15 +42,15 @@ $secretField = static function (string $key, string $label) use ($current): void
 
 <section class="<?= UI_CARD ?>" id="gateway">
   <h2 class="text-lg font-bold">💳 1. Connect payment gateway</h2>
-  <p class="mb-3 text-sm text-slate-500">One project uses one gateway. To use both, make a separate project for each.</p>
+  <p class="mb-3 text-sm text-slate-400">One project uses one gateway. To use both, make a separate project for each.</p>
   <form method="post" class="space-y-4" autocomplete="off" <?= $lastWebhook ? 'data-confirm="Payments are already coming in. If you change the gateway, webhooks from the old one will be rejected. Save?"' : '' ?>>
     <?= $hidden ?><input type="hidden" name="action" value="save">
     <div class="grid gap-3 sm:grid-cols-2">
       <?php foreach (['cashfree' => ['Cashfree', 'Payment Forms and Payment Gateway'], 'razorpay' => ['Razorpay', 'Checkout, Payment Links and Pages']] as $key => [$title, $note]): ?>
         <label class="cursor-pointer">
           <input type="radio" name="gateway" value="<?= $key ?>" class="peer sr-only" <?= $current['gateway'] === $key ? 'checked' : '' ?>>
-          <span class="block rounded-2xl border-2 border-slate-200 p-4 peer-checked:border-indigo-600 peer-checked:bg-indigo-50 peer-focus-visible:ring-2">
-            <span class="block font-bold"><?= $title ?></span><span class="text-xs text-slate-500"><?= $note ?></span>
+          <span class="block rounded-2xl border-2 border-white/10 p-4 peer-checked:border-cyan-400 peer-checked:bg-cyan-400/10 peer-focus-visible:ring-2">
+            <span class="block font-bold"><?= $title ?></span><span class="text-xs text-slate-400"><?= $note ?></span>
           </span>
         </label>
       <?php endforeach; ?>
@@ -62,13 +62,13 @@ $secretField = static function (string $key, string $label) use ($current): void
     <button class="<?= UI_BTN ?>">Save gateway</button>
   </form>
 
-  <div class="mt-5 rounded-2xl bg-slate-50 p-4">
+  <div class="mt-5 rounded-2xl bg-white/[0.04] p-4">
     <p class="text-sm font-bold">Your <?= $gatewayName ?> Webhook URL</p>
     <div class="mt-1 flex flex-col gap-2 sm:flex-row">
       <input id="webhook-url" class="<?= UI_INPUT ?> mt-0 font-mono" readonly value="<?= e(webhook_url($current)) ?>">
       <button type="button" id="copy-btn" class="<?= UI_BTN ?> whitespace-nowrap">Copy URL</button>
     </div>
-    <ol class="mt-3 list-decimal space-y-1 pl-5 text-sm text-slate-600">
+    <ol class="mt-3 list-decimal space-y-1 pl-5 text-sm text-slate-300">
       <?php if ($isRazorpay): ?>
         <li>Razorpay Dashboard → <b>Accounts &amp; Settings</b> → <b>Webhooks</b> → <b>+ Add New Webhook</b></li>
         <li>Paste the URL above. Type a <b>Secret</b> of your own, and save the same secret here.</li>
@@ -88,7 +88,7 @@ $secretField = static function (string $key, string $label) use ($current): void
 </section>
 
 <section class="<?= UI_CARD ?>">
-  <h2 class="mb-3 text-lg font-bold">📣 2. Connect Meta (Facebook) <?= $metaReady ? '<span class="rounded-full bg-green-100 px-2 text-xs text-green-700">Connected</span>' : '' ?></h2>
+  <h2 class="mb-3 text-lg font-bold">📣 2. Connect Meta (Facebook) <?= $metaReady ? '<span class="rounded-full bg-green-100 px-2 text-xs text-emerald-300">Connected</span>' : '' ?></h2>
   <form method="post" class="grid gap-4 sm:grid-cols-2" autocomplete="off">
     <?= $hidden ?><input type="hidden" name="action" value="save">
     <label class="block text-sm font-medium">Meta Pixel ID<input class="<?= UI_INPUT ?>" name="pixel_id" inputmode="numeric" value="<?= e($current['pixel_id']) ?>"></label>
@@ -107,7 +107,7 @@ $secretField = static function (string $key, string $label) use ($current): void
 
 <section class="<?= UI_CARD ?>">
   <h2 class="text-lg font-bold">🧪 3. Test connection</h2>
-  <p class="mb-3 text-sm text-slate-500">Sends a fake ₹499 <?= $gatewayName ?> webhook to this project and shows Meta's reply. No money is involved.</p>
+  <p class="mb-3 text-sm text-slate-400">Sends a fake ₹499 <?= $gatewayName ?> webhook to this project and shows Meta's reply. No money is involved.</p>
   <form method="post" class="space-y-2">
     <?= $hidden ?><input type="hidden" name="action" value="test">
     <?php if ($current['test_event_code'] === ''): ?>
@@ -121,12 +121,12 @@ $secretField = static function (string $key, string $label) use ($current): void
 </section>
 
 <?php if (count($allProjects) > 1): ?>
-  <section class="rounded-2xl border border-red-200 bg-white p-6">
-    <h2 class="font-semibold text-red-700">Delete this project</h2>
-    <p class="mb-3 text-sm text-slate-500">Removes "<?= e($current['name']) ?>", its settings, payment history and logs. Its webhook URL stops working. This cannot be undone.</p>
+  <section class="rounded-2xl border border-red-500/30 bg-red-500/5 p-6">
+    <h2 class="font-semibold text-red-300">Delete this project</h2>
+    <p class="mb-3 text-sm text-slate-400">Removes "<?= e($current['name']) ?>", its settings, payment history and logs. Its webhook URL stops working. This cannot be undone.</p>
     <form method="post" data-confirm="Delete the project &quot;<?= e($current['name']) ?>&quot; with its payment history and logs?">
       <?= $hidden ?><input type="hidden" name="action" value="delete_project">
-      <button class="rounded-xl border border-red-300 bg-white px-4 py-2 text-sm font-semibold text-red-700 hover:bg-red-50">Delete project</button>
+      <button class="rounded-xl border border-red-500/40 bg-red-500/10 px-4 py-2 text-sm font-semibold text-red-300 hover:bg-red-500/20">Delete project</button>
     </form>
   </section>
 <?php endif; ?>

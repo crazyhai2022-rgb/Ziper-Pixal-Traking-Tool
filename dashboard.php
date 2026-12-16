@@ -9,9 +9,16 @@ require __DIR__ . '/ui.php';
 
 start_app_session();
 
-if (!is_logged_in()) {
-    header('Location: index.php');
+$me = current_user();
+if ($me === null) {
+    header('Location: login.php');
     exit;
+}
+$uid  = (int) $me['id'];
+$mine = projects($uid);
+if (!$mine) {
+    create_project('My first project', $uid);
+    $mine = projects($uid);
 }
 
 function flash(string $type, string $message): void
@@ -162,7 +169,12 @@ function run_simulator(array $project): void
 
 // Which project is open. An unknown id falls back to the first project.
 $requested = (int) ($_POST['p'] ?? $_GET['p'] ?? 0);
-$current   = project($requested) ?? projects()[0];
+$owned     = array_column($mine, null, 'id');
+if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && $requested !== 0 && !isset($owned[$requested])) {
+    http_response_code(403);
+    exit('This project does not belong to your account.');
+}
+$current   = $owned[$requested] ?? $mine[0];
 $pid       = (int) $current['id'];
 
 if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
@@ -175,8 +187,10 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
             $name = mb_substr(post('name'), 0, 60);
             if ($name === '') {
                 flash('error', 'Give the project a name, for example the website or client name.');
+            } elseif (count($mine) >= 25 && !$me['is_admin']) {
+                flash('error', 'You can have up to 25 projects.');
             } else {
-                $goto = create_project($name);
+                $goto = create_project($name, $uid);
                 if (post('gateway') === 'razorpay') {
                     update_project($goto, ['gateway' => 'razorpay']);
                 }
@@ -207,9 +221,9 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
             flash('ok', 'Logs cleared.');
             break;
         case 'delete_project':
-            if (count(projects()) > 1) {
+            if (count($mine) > 1) {
                 delete_project($pid);
-                $goto = (int) projects()[0]['id'];
+                $goto = (int) projects($uid)[0]['id'];
                 flash('ok', 'Project "' . $current['name'] . '" deleted.');
             } else {
                 flash('error', 'You need at least one project.');
@@ -227,7 +241,7 @@ unset($_SESSION['flash'], $_SESSION['test_result']);
 backfill_payments();
 
 $tab         = in_array($_GET['tab'] ?? '', ['settings', 'logs'], true) ? $_GET['tab'] : 'home';
-$allProjects = projects();
+$allProjects = projects($uid);
 $gatewayName = ucfirst((string) $current['gateway']);
 $hidden      = csrf_field() . '<input type="hidden" name="p" value="' . $pid . '">';
 
@@ -247,44 +261,58 @@ $lastWebhook->execute([$pid, $current['gateway']]);
 $lastWebhook = (int) $lastWebhook->fetchColumn();
 $metaReady   = $current['pixel_id'] !== '' && $current['access_token'] !== '';
 
-$nav = ['home' => ['📊', 'Dashboard'], 'settings' => ['⚙️', 'Settings'], 'logs' => ['🧾', 'Logs']];
+$nav = ['home' => ['home', 'Dashboard'], 'settings' => ['settings', 'Settings'], 'logs' => ['logs', 'Logs']];
 
-page_header($current['name'] . ' · ' . $nav[$tab][1]);
+page_header($current['name'] . ' · ' . $nav[$tab][1] . ' · SkyPayTrack');
 ?>
-<div class="mx-auto flex max-w-7xl flex-col lg:flex-row">
-  <aside class="border-b border-slate-200 bg-white p-4 lg:min-h-screen lg:w-64 lg:shrink-0 lg:border-b-0 lg:border-r">
+<div class="mx-auto flex max-w-7xl flex-col lg:flex-row lg:gap-2 lg:p-3">
+  <aside class="p-4 lg:sticky lg:top-3 lg:flex lg:min-h-[calc(100vh-1.5rem)] lg:w-64 lg:shrink-0 lg:flex-col lg:self-start lg:rounded-3xl lg:border lg:border-white/10 lg:bg-white/[0.04] lg:backdrop-blur-xl">
     <div class="flex items-center justify-between">
-      <p class="text-lg font-extrabold text-indigo-700">⚡ PayTrack <span class="text-xs font-semibold text-slate-400">→ Meta</span></p>
-      <form method="post" action="logout.php" class="lg:hidden"><?= csrf_field() ?><button class="<?= UI_BTN2 ?>">Logout</button></form>
+      <a href="index.php"><?= brand() ?></a>
+      <form method="post" action="logout.php" class="lg:hidden"><?= csrf_field() ?><button class="<?= UI_BTN2 ?>" aria-label="Logout"><?= icon('logout') ?></button></form>
     </div>
 
-    <p class="mb-1 mt-4 text-xs font-semibold uppercase tracking-widest text-slate-400">Projects</p>
-    <nav class="flex flex-wrap gap-1 lg:flex-col" aria-label="Projects">
+    <nav class="mt-6 hidden space-y-1 lg:block" aria-label="Pages">
+      <?php foreach ($nav as $key => [$iconName, $label]): ?>
+        <a href="dashboard.php?p=<?= $pid ?>&tab=<?= $key ?>" class="flex items-center gap-3 rounded-full border px-4 py-2.5 text-sm font-semibold <?= $tab === $key ? 'border-cyan-400/30 bg-gradient-to-r from-cyan-500/25 to-transparent text-white shadow-[0_0_20px_rgba(34,211,238,.15)]' : 'border-transparent text-slate-300 hover:bg-white/5' ?>"><?= icon($iconName) ?> <?= $label ?></a>
+      <?php endforeach; ?>
+      <?php if ($me['is_admin']): ?>
+        <a href="admin.php" class="flex items-center gap-3 rounded-full border border-transparent px-4 py-2.5 text-sm font-semibold text-slate-300 hover:bg-white/5"><?= icon('admin') ?> Admin</a>
+      <?php endif; ?>
+    </nav>
+
+    <p class="mb-2 mt-5 text-xs font-semibold uppercase tracking-widest text-slate-500 lg:mt-7">Projects</p>
+    <nav class="flex gap-2 overflow-x-auto pb-1 lg:flex-col lg:gap-1 lg:overflow-visible" aria-label="Projects">
       <?php foreach ($allProjects as $item): $active = (int) $item['id'] === $pid; $st = $stats[(int) $item['id']] ?? null; ?>
         <a href="dashboard.php?p=<?= (int) $item['id'] ?>&tab=<?= $tab ?>"
-           class="flex items-center gap-2 rounded-xl px-2 py-2 text-sm font-semibold <?= $active ? 'bg-indigo-50 text-indigo-800 ring-1 ring-indigo-200' : 'hover:bg-slate-50' ?>">
+           class="flex shrink-0 items-center gap-2 rounded-2xl px-2 py-2 text-sm font-semibold <?= $active ? 'bg-white/10 text-white ring-1 ring-white/15' : 'text-slate-300 hover:bg-white/5' ?>">
           <?= avatar_svg((int) $item['avatar'], 'h-8 w-8') ?>
           <span class="max-w-[9rem] truncate"><?= e($item['name']) ?></span>
-          <?php if ($st && (int) $st['bad_week'] > 0): ?><span class="ml-auto rounded-full bg-red-100 px-2 text-xs text-red-700" title="Failed in the last 7 days"><?= (int) $st['bad_week'] ?></span>
-          <?php elseif ($st && (int) $st['ok_today'] > 0): ?><span class="ml-auto rounded-full bg-green-100 px-2 text-xs text-green-700" title="Purchases sent today"><?= (int) $st['ok_today'] ?></span><?php endif; ?>
+          <?php if ($st && (int) $st['bad_week'] > 0): ?><span class="ml-auto rounded-full bg-red-500/20 px-2 text-xs text-red-200" title="Failed in the last 7 days"><?= (int) $st['bad_week'] ?></span>
+          <?php elseif ($st && (int) $st['ok_today'] > 0): ?><span class="ml-auto rounded-full bg-emerald-500/20 px-2 text-xs text-emerald-200" title="Purchases sent today"><?= (int) $st['ok_today'] ?></span><?php endif; ?>
         </a>
       <?php endforeach; ?>
     </nav>
     <details class="mt-2">
-      <summary class="cursor-pointer rounded-xl border border-dashed border-indigo-300 px-3 py-2 text-center text-sm font-semibold text-indigo-700">+ New project</summary>
-      <form method="post" class="mt-2 space-y-2 rounded-xl border border-slate-200 p-3">
+      <summary class="cursor-pointer rounded-2xl border border-dashed border-cyan-400/30 px-3 py-2 text-center text-sm font-semibold text-cyan-300">+ New project</summary>
+      <form method="post" class="mt-2 space-y-2 rounded-2xl border border-white/10 bg-white/[0.04] p-3">
         <?= $hidden ?><input type="hidden" name="action" value="new_project">
         <label class="block text-sm font-medium">Website or client name<input class="<?= UI_INPUT ?>" name="name" maxlength="60" required placeholder="e.g. Sharma Coaching"></label>
         <label class="block text-sm font-medium">Payment gateway<select class="<?= UI_INPUT ?>" name="gateway"><option value="cashfree">Cashfree</option><option value="razorpay">Razorpay</option></select></label>
         <button class="<?= UI_BTN ?> w-full">Create project</button>
       </form>
     </details>
-    <form method="post" action="logout.php" class="mt-6 hidden lg:block"><?= csrf_field() ?><button class="<?= UI_BTN2 ?> w-full">Logout</button></form>
+
+    <div class="mt-auto hidden items-center gap-3 rounded-2xl border border-white/10 bg-white/[0.04] p-3 lg:flex">
+      <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-blue-600 to-violet-500 font-bold text-white"><?= e(mb_strtoupper(mb_substr($me['name'], 0, 1))) ?></span>
+      <span class="min-w-0 flex-1"><span class="block truncate text-sm font-semibold text-white"><?= e($me['name']) ?></span><span class="block truncate text-xs text-slate-400"><?= e($me['email'] ?: $me['username']) ?></span></span>
+      <form method="post" action="logout.php"><?= csrf_field() ?><button class="rounded-xl p-2 text-slate-300 hover:bg-white/10" aria-label="Logout" title="Logout"><?= icon('logout') ?></button></form>
+    </div>
   </aside>
 
-  <main class="min-w-0 flex-1 space-y-5 p-4 sm:p-6">
-    <header class="flex flex-wrap items-center gap-4 rounded-3xl bg-gradient-to-r from-indigo-600 to-violet-600 p-5 text-white shadow">
-      <?= avatar_svg((int) $current['avatar'], 'h-16 w-16 ring-4 ring-white/40') ?>
+  <main class="min-w-0 flex-1 space-y-5 px-4 pb-28 lg:px-3 lg:pb-8 lg:pt-1">
+    <header class="flex flex-wrap items-center gap-4 rounded-3xl border border-white/10 bg-gradient-to-r from-blue-600/80 via-cyan-600/60 to-violet-600/80 p-5 text-white shadow-xl backdrop-blur-xl">
+      <?= avatar_svg((int) $current['avatar'], 'h-16 w-16 ring-4 ring-white/30') ?>
       <div class="min-w-0 flex-1">
         <h1 class="truncate text-2xl font-extrabold"><?= e($current['name']) ?></h1>
         <p class="mt-1 flex flex-wrap gap-2 text-xs font-semibold">
@@ -295,17 +323,17 @@ page_header($current['name'] . ' · ' . $nav[$tab][1]);
       <a href="dashboard.php?p=<?= $pid ?>&tab=settings#profile" class="w-full rounded-xl bg-white/20 px-3 py-2 text-center text-sm font-semibold hover:bg-white/30 sm:w-auto">✏️ Edit name &amp; photo</a>
     </header>
 
-    <nav class="flex gap-2" aria-label="Pages">
-      <?php foreach ($nav as $key => [$icon, $label]): ?>
-        <a href="dashboard.php?p=<?= $pid ?>&tab=<?= $key ?>" class="rounded-xl px-4 py-2 text-sm font-semibold <?= $tab === $key ? 'bg-indigo-600 text-white shadow' : 'border border-slate-200 bg-white hover:bg-slate-50' ?>"><?= $icon ?> <?= $label ?></a>
+    <nav class="fixed inset-x-3 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-20 mx-auto flex max-w-md items-center justify-around gap-1 rounded-full border border-white/15 bg-slate-900/80 p-1.5 shadow-2xl shadow-black/50 backdrop-blur-xl lg:hidden" aria-label="Pages">
+      <?php foreach ($nav + ($me['is_admin'] ? ['admin' => ['admin', 'Admin']] : []) as $key => [$iconName, $label]): ?>
+        <a href="<?= $key === 'admin' ? 'admin.php' : 'dashboard.php?p=' . $pid . '&tab=' . $key ?>" class="flex min-w-0 flex-1 flex-col items-center gap-0.5 rounded-full py-2 text-[11px] font-semibold <?= $tab === $key ? 'bg-white/15 text-white' : 'text-slate-400' ?>"><?= icon($iconName) ?><?= $label ?></a>
       <?php endforeach; ?>
     </nav>
 
     <?php if ($flash): ?>
-      <p class="rounded-xl px-4 py-3 text-sm <?= $flash[0] === 'ok' ? 'bg-green-50 text-green-800' : 'bg-red-50 text-red-800' ?>"><?= e($flash[1]) ?></p>
+      <p class="rounded-xl px-4 py-3 text-sm <?= $flash[0] === 'ok' ? 'bg-emerald-500/15 text-emerald-200' : 'bg-red-500/15 text-red-200' ?>"><?= e($flash[1]) ?></p>
     <?php endif; ?>
     <?php if ($current['test_event_code'] !== ''): ?>
-      <p class="rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-900"><strong>Test mode is ON for this project.</strong> Real purchases are also sent with the Test Event Code. Remove it after testing.</p>
+      <p class="rounded-xl bg-amber-500/15 px-4 py-3 text-sm text-amber-200"><strong>Test mode is ON for this project.</strong> Real purchases are also sent with the Test Event Code. Remove it after testing.</p>
     <?php endif; ?>
 
     <?php require __DIR__ . '/view_' . $tab . '.php'; ?>

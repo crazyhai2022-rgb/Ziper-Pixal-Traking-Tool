@@ -84,6 +84,17 @@ function db(): PDO
         UNIQUE (project_id, order_key)
     )');
     $pdo->exec('CREATE INDEX IF NOT EXISTS idx_payments_time ON payments (project_id, paid_at)');
+    $pdo->exec('CREATE TABLE IF NOT EXISTS users (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        email TEXT UNIQUE,
+        username TEXT UNIQUE,
+        password_hash TEXT NOT NULL,
+        category TEXT NOT NULL DEFAULT \'\',
+        is_admin INTEGER NOT NULL DEFAULT 0,
+        blocked INTEGER NOT NULL DEFAULT 0,
+        created_at INTEGER NOT NULL
+    )');
     $pdo->exec('CREATE TABLE IF NOT EXISTS login_attempts (ip TEXT NOT NULL, at INTEGER NOT NULL)');
 
     // Upgrade from the single-project version of this app.
@@ -101,11 +112,41 @@ function db(): PDO
 
     $pdo->exec('INSERT OR IGNORE INTO settings (k, v) VALUES (\'app_key\', \'' . bin2hex(random_bytes(24)) . '\')');
 
+    add_column($pdo, 'projects', 'user_id', 'INTEGER NOT NULL DEFAULT 0');
     migrate_to_projects($pdo);
+    ensure_admin($pdo);
 
     @chmod(DB_FILE, 0600);
 
     return $pdo;
+}
+
+/**
+ * Turns the admin created by setup (or by an older version of this app) into user #1
+ * and gives that user every project that existed before accounts were added.
+ */
+function ensure_admin(PDO $pdo): void
+{
+    if ($pdo->query('SELECT 1 FROM users WHERE is_admin = 1 LIMIT 1')->fetchColumn()) {
+        return;
+    }
+    $get = static fn (string $k): string => (string) $pdo->query("SELECT v FROM settings WHERE k = '$k'")->fetchColumn();
+    if ($get('admin_hash') === '' || $get('admin_user') === '') {
+        return;
+    }
+
+    $pdo->exec('BEGIN IMMEDIATE');
+    try {
+        if (!$pdo->query('SELECT 1 FROM users WHERE is_admin = 1 LIMIT 1')->fetchColumn()) {
+            $pdo->prepare('INSERT INTO users (name, username, password_hash, is_admin, created_at) VALUES (?, ?, ?, 1, ?)')
+                ->execute([$get('admin_user'), strtolower($get('admin_user')), $get('admin_hash'), time()]);
+            $pdo->exec('UPDATE projects SET user_id = ' . (int) $pdo->lastInsertId() . ' WHERE user_id = 0');
+        }
+        $pdo->exec('COMMIT');
+    } catch (Throwable $e) {
+        $pdo->exec('ROLLBACK');
+        throw $e;
+    }
 }
 
 /** Adds a column to an existing database. Safe to call on every request. */
@@ -175,10 +216,13 @@ function set_setting(string $key, string $value): void
     db()->prepare('INSERT OR REPLACE INTO settings (k, v) VALUES (?, ?)')->execute([$key, $value]);
 }
 
-/** @return array<int, array<string, mixed>> */
-function projects(): array
+/** The projects that belong to one user. @return array<int, array<string, mixed>> */
+function projects(int $userId): array
 {
-    return db()->query('SELECT * FROM projects ORDER BY id')->fetchAll();
+    $stmt = db()->prepare('SELECT * FROM projects WHERE user_id = ? ORDER BY id');
+    $stmt->execute([$userId]);
+
+    return $stmt->fetchAll();
 }
 
 function project(int $id): ?array
@@ -198,11 +242,11 @@ function project_by_token(string $token): ?array
     return $project && hash_equals((string) $project['webhook_token'], $token) ? $project : null;
 }
 
-function create_project(string $name): int
+function create_project(string $name, int $userId): int
 {
     $avatar = (int) db()->query('SELECT COUNT(*) FROM projects')->fetchColumn() % 10;
-    db()->prepare('INSERT INTO projects (name, webhook_token, avatar, created_at) VALUES (?, ?, ?, ?)')
-        ->execute([$name, bin2hex(random_bytes(24)), $avatar, time()]);
+    db()->prepare('INSERT INTO projects (name, user_id, webhook_token, avatar, created_at) VALUES (?, ?, ?, ?, ?)')
+        ->execute([$name, $userId, bin2hex(random_bytes(24)), $avatar, time()]);
 
     return (int) db()->lastInsertId();
 }
