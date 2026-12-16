@@ -266,7 +266,7 @@ $nav = ['home' => ['home', 'Dashboard'], 'settings' => ['settings', 'Settings'],
 page_header($current['name'] . ' · ' . $nav[$tab][1] . ' · SkyPayTrack');
 ?>
 <div class="mx-auto flex max-w-7xl flex-col lg:flex-row lg:gap-2 lg:p-3">
-  <aside class="p-4 lg:sticky lg:top-3 lg:flex lg:min-h-[calc(100vh-1.5rem)] lg:w-64 lg:shrink-0 lg:flex-col lg:self-start lg:rounded-3xl lg:border lg:border-white/10 lg:bg-white/[0.04] lg:backdrop-blur-xl">
+  <aside class="p-4 lg:sticky lg:top-3 lg:flex lg:min-h-[calc(100vh-1.5rem)] lg:w-64 lg:shrink-0 lg:flex-col lg:self-start lg:rounded-3xl lg:border lg:border-white/10 lg:bg-white/[0.04]">
     <div class="flex items-center justify-between">
       <a href="index.php"><?= brand() ?></a>
       <form method="post" action="logout.php" class="lg:hidden"><?= csrf_field() ?><button class="<?= UI_BTN2 ?>" aria-label="Logout"><?= icon('logout') ?></button></form>
@@ -311,7 +311,7 @@ page_header($current['name'] . ' · ' . $nav[$tab][1] . ' · SkyPayTrack');
   </aside>
 
   <main class="min-w-0 flex-1 space-y-5 px-4 pb-28 lg:px-3 lg:pb-8 lg:pt-1">
-    <header class="flex flex-wrap items-center gap-4 rounded-3xl border border-white/10 bg-gradient-to-r from-blue-600/80 via-cyan-600/60 to-violet-600/80 p-5 text-white shadow-xl backdrop-blur-xl">
+    <header class="flex flex-wrap items-center gap-4 rounded-3xl border border-white/10 bg-gradient-to-r from-blue-600/80 via-cyan-600/60 to-violet-600/80 p-5 text-white shadow-xl">
       <?= avatar_svg((int) $current['avatar'], 'h-16 w-16 ring-4 ring-white/30') ?>
       <div class="min-w-0 flex-1">
         <h1 class="truncate text-2xl font-extrabold"><?= e($current['name']) ?></h1>

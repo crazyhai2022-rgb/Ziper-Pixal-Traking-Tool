@@ -166,10 +166,13 @@ function page_header(string $title): void
         . '<title>' . e($title) . '</title>'
         . '<link rel="icon" type="image/png" href="logo.png"><link rel="apple-touch-icon" href="logo.png">'
         . '<script src="https://cdn.tailwindcss.com"></script>'
-        . '<style>:root{color-scheme:dark}body{background-color:#070a14;background-image:'
+        . '<style>:root{color-scheme:dark}html{scroll-behavior:smooth}body{background-color:#070a14}'
+        // A fixed layer instead of background-attachment:fixed, which repaints the page on every scroll frame.
+        . 'body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;transform:translateZ(0);background-image:'
         . 'radial-gradient(60rem 30rem at 85% -10%,rgba(6,182,212,.20),transparent 60%),'
         . 'radial-gradient(50rem 30rem at -10% 10%,rgba(139,92,246,.22),transparent 60%),'
-        . 'radial-gradient(50rem 30rem at 50% 115%,rgba(37,99,235,.20),transparent 60%);background-attachment:fixed}'
+        . 'radial-gradient(50rem 30rem at 50% 115%,rgba(37,99,235,.20),transparent 60%)}'
+        . '@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}'
         . 'select option{background:#0f172a}@media(max-width:640px){input,select{font-size:16px!important}}</style>'
         . '</head><body class="min-h-screen text-slate-200 antialiased">';
 }

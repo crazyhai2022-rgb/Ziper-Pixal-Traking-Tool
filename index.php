@@ -38,7 +38,7 @@ page_header('SkyPayTrack · Payment tracking and Meta Conversions API');
         <a class="<?= UI_BTN2 ?> px-6 py-3" href="#how">How it works</a>
       </div>
     </div>
-    <div class="rounded-[2rem] border border-white/10 bg-white/[0.05] p-5 shadow-2xl shadow-cyan-500/10 backdrop-blur-xl sm:p-7" aria-hidden="true">
+    <div class="rounded-[2rem] border border-white/10 bg-white/[0.05] p-5 shadow-2xl shadow-cyan-500/10 sm:p-7" aria-hidden="true">
       <p class="text-xs font-semibold uppercase tracking-widest text-slate-400">Example dashboard</p>
       <div class="mt-4 grid grid-cols-2 gap-3">
         <div class="rounded-2xl border border-emerald-400/20 bg-emerald-400/10 p-4"><p class="text-xs text-slate-300">Today's sales</p><p class="mt-1 text-2xl font-extrabold text-white">₹12,450</p><p class="text-xs text-emerald-300">38 transactions</p></div>
@@ -77,7 +77,7 @@ page_header('SkyPayTrack · Payment tracking and Meta Conversions API');
     </ol>
   </section>
 
-  <section class="my-10 rounded-[2rem] border border-white/10 bg-gradient-to-r from-blue-600/30 to-violet-600/30 p-8 text-center backdrop-blur-xl sm:p-12">
+  <section class="my-10 rounded-[2rem] border border-white/10 bg-gradient-to-r from-blue-600/30 to-violet-600/30 p-8 text-center sm:p-12">
     <h2 class="text-2xl font-bold text-white sm:text-3xl">Start tracking your payments today</h2>
     <a class="<?= UI_BTN ?> mt-6 px-6 py-3" href="<?= $ctaLink ?>"><?= $ctaText ?> →</a>
   </section>

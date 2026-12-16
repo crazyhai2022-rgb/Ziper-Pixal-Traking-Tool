@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 defined('APP') || exit;
 
-const UI_CARD  = 'rounded-3xl border border-white/10 bg-white/[0.04] p-5 shadow-xl shadow-black/20 backdrop-blur-xl sm:p-6';
+const UI_CARD  = 'rounded-3xl border border-white/10 bg-white/[0.04] p-5 shadow-xl shadow-black/20 sm:p-6';
 const UI_INPUT = 'mt-1 w-full rounded-xl border border-white/15 bg-white/[0.06] px-3 py-2.5 text-sm text-white placeholder:text-slate-400 focus:border-cyan-400 focus:outline-none focus:ring-2 focus:ring-cyan-400/30';
 const UI_BTN   = 'inline-block rounded-xl bg-gradient-to-r from-blue-600 to-cyan-500 px-4 py-2.5 text-center text-sm font-semibold text-white shadow-lg shadow-cyan-500/20 hover:brightness-110';
 const UI_BTN2  = 'inline-block rounded-xl border border-white/15 bg-white/[0.06] px-4 py-2.5 text-center text-sm font-semibold text-slate-200 hover:bg-white/10';
