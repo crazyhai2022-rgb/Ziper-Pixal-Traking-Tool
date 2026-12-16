@@ -18,8 +18,6 @@ $totals = payment_totals($pid, $from, $to);
 $days   = daily_totals(payment_rows($pid, $from, $to));
 [$history, $matches] = payment_history($pid, $from, $to, $search, $page, $perPage);
 $pages  = max(1, (int) ceil($matches / $perPage));
-$chart  = array_reverse(array_slice($days, 0, 31));
-$maxDay = $chart ? max(array_column($chart, 'total')) : 0;
 $query  = 'p=' . $pid . '&from=' . $from . '&to=' . $to;
 $link   = static fn (array $extra): string => 'dashboard.php?' . http_build_query($extra + ['p' => $pid, 'from' => $from, 'to' => $to, 'q' => $search]) . '#history';
 $plural = static fn (int $n): string => number_format($n) . ' transaction' . ($n === 1 ? '' : 's');
@@ -35,6 +33,8 @@ $plural = static fn (int $n): string => number_format($n) . ' transaction' . ($n
     </div>
   <?php endforeach; ?>
 </div>
+
+<?php require __DIR__ . '/view_chart.php'; ?>
 
 <section class="<?= UI_CARD ?>" id="report">
   <div class="flex flex-wrap gap-2">
@@ -57,24 +57,12 @@ $plural = static fn (int $n): string => number_format($n) . ' transaction' . ($n
       <p class="text-sm text-slate-300"><?= $plural($totals['count']) ?></p>
     </div>
     <div class="flex flex-wrap gap-2">
-      <a href="report.php?<?= e($query) ?>" class="<?= UI_BTN ?>">Download report (CSV)</a>
-      <a href="report.php?<?= e($query) ?>&type=daily" class="<?= UI_BTN2 ?>">Day-wise summary</a>
+      <a href="report.php?<?= e($query) ?>" class="<?= UI_BTN ?> !px-3 !py-1.5 !text-xs">Download report</a>
+      <a href="report.php?<?= e($query) ?>&type=daily" class="<?= UI_BTN2 ?> !px-3 !py-1.5 !text-xs">Day-wise summary</a>
     </div>
   </div>
 
-  <?php if ($chart): ?>
-    <div class="mt-5 flex h-40 items-end gap-1" aria-label="Amount per day">
-      <?php foreach ($chart as $d): $label = date('d M', strtotime($d['date'])) . ': ' . money($d['total'], $d['currency']) . ' · ' . $plural($d['count']); ?>
-        <div class="flex h-full min-w-0 flex-1 flex-col justify-end" title="<?= e($label) ?>">
-          <div class="w-full max-w-[3rem] self-center rounded-t-md bg-[#15803d]" style="height: <?= $maxDay > 0 ? max(3, round($d['total'] / $maxDay * 100)) : 0 ?>%"></div>
-        </div>
-      <?php endforeach; ?>
-    </div>
-    <div class="mt-1 flex justify-between text-xs text-slate-400">
-      <span><?= e(date('d M', strtotime($chart[0]['date']))) ?></span>
-      <span>Highest day: <?= e(money($maxDay, $chart[0]['currency'])) ?></span>
-      <span><?= e(date('d M', strtotime($chart[count($chart) - 1]['date']))) ?></span>
-    </div>
+  <?php if ($days): ?>
     <details class="mt-3">
       <summary class="cursor-pointer text-sm font-semibold text-emerald-300">Day-wise table</summary>
       <table class="mt-2 w-full text-sm">

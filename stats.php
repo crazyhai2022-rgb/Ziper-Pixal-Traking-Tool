@@ -66,12 +66,29 @@ function clean_date(mixed $value, string $fallback): string
     return $fallback;
 }
 
-/** Ready-made periods as [label => [from, to]]. Weeks start on Monday. */
+/** Per-day figures for the sales graph: ['Y-m-d' => [amount, payments, sent to Meta]]. */
+function chart_days(int $projectId, string $currency): array
+{
+    $stmt = db()->prepare('SELECT paid_at, amount, meta_sent FROM payments WHERE project_id = ? AND currency = ? AND paid_at >= ?');
+    $stmt->execute([$projectId, $currency, time() - 800 * 86400]);
+    $days = [];
+    foreach ($stmt as $row) {
+        $day = date('Y-m-d', (int) $row['paid_at']);
+        $days[$day] ??= [0.0, 0, 0];
+        $days[$day][0] = round($days[$day][0] + (float) $row['amount'], 2);
+        $days[$day][1]++;
+        $days[$day][2] += (int) $row['meta_sent'];
+    }
+
+    return $days;
+}
+
+/** Ready-made periods as [label => [from, to]]. Weeks start on Sunday, like the sales graph. */
 function period_presets(): array
 {
     $today = new DateTimeImmutable('today');
     $day   = static fn (DateTimeImmutable $d): string => $d->format('Y-m-d');
-    $week  = $today->modify('-' . ((int) $today->format('N') - 1) . ' days');
+    $week  = $today->modify('-' . (int) $today->format('w') . ' days');
     $month = $today->modify('first day of this month');
 
     return [
