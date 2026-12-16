@@ -19,6 +19,27 @@ $secretField = static function (string $key, string $label) use ($current): void
     </div>
 <?php };
 ?>
+<section class="<?= UI_CARD ?>">
+  <h2 class="text-sm font-semibold sm:text-base">Graph</h2>
+  <label class="mt-3 flex min-h-[44px] cursor-pointer items-center justify-between gap-3">
+    <span>
+      <span class="block text-sm font-medium">Compare line</span>
+      <span class="block text-xs text-slate-400">Show yesterday or the previous period as a second line. When it is off, only the current line is shown.</span>
+    </span>
+    <input type="checkbox" id="compare-toggle" class="peer sr-only" checked>
+    <span class="relative h-7 w-12 shrink-0 rounded-full bg-white/15 transition-colors after:absolute after:left-1 after:top-1 after:h-5 after:w-5 after:rounded-full after:bg-white after:transition-transform peer-checked:bg-[#15803d] peer-checked:after:translate-x-5 peer-focus-visible:ring-2 peer-focus-visible:ring-emerald-300"></span>
+  </label>
+</section>
+<script nonce="<?= csp_nonce() ?>">
+(() => {
+  const box = document.getElementById('compare-toggle');
+  try {
+    box.checked = localStorage.getItem('spt-compare') !== '0';
+    box.addEventListener('change', () => localStorage.setItem('spt-compare', box.checked ? '1' : '0'));
+  } catch (e) { box.disabled = true; }
+})();
+</script>
+
 <section class="<?= UI_CARD ?>" id="profile">
   <h2 class="mb-3 text-sm font-semibold sm:text-base">Project profile</h2>
   <form method="post" class="space-y-4">

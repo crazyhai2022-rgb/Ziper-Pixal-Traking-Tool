@@ -83,6 +83,28 @@ function chart_days(int $projectId, string $currency): array
     return $days;
 }
 
+/** Per-hour figures for today and yesterday: ['Y-m-d' => [hour => [amount, payments, sent to Meta]]]. */
+function chart_hours(int $projectId, string $currency): array
+{
+    $days = [];
+    foreach ([date('Y-m-d', strtotime('-1 day')), date('Y-m-d')] as $day) {
+        $days[$day] = array_fill(0, 24, [0.0, 0, 0]);
+    }
+    $stmt = db()->prepare('SELECT paid_at, amount, meta_sent FROM payments WHERE project_id = ? AND currency = ? AND paid_at >= ?');
+    $stmt->execute([$projectId, $currency, strtotime('yesterday')]);
+    foreach ($stmt as $row) {
+        $day = date('Y-m-d', (int) $row['paid_at']);
+        if (isset($days[$day])) {
+            $hour = (int) date('G', (int) $row['paid_at']);
+            $days[$day][$hour][0] = round($days[$day][$hour][0] + (float) $row['amount'], 2);
+            $days[$day][$hour][1]++;
+            $days[$day][$hour][2] += (int) $row['meta_sent'];
+        }
+    }
+
+    return $days;
+}
+
 /** Ready-made periods as [label => [from, to]]. Weeks start on Sunday, like the sales graph. */
 function period_presets(): array
 {

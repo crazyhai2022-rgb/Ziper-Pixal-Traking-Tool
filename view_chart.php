@@ -1,37 +1,40 @@
 <?php
-/** Sales graph: daily (Sunday to Saturday) or weekly bars, with today / week comparison. */
+/** Sales graph: line chart by hour, day, week or month, with an optional line for the period before. */
 declare(strict_types=1);
 
 defined('APP') || exit;
 
-$chartData = ['today' => date('Y-m-d'), 'currency' => $current['currency'], 'days' => (object) chart_days($pid, $current['currency'])];
+$chartData = [
+    'today'    => date('Y-m-d'),
+    'hour'     => (int) date('G'),
+    'currency' => $current['currency'],
+    'days'     => (object) chart_days($pid, $current['currency']),
+    'hours'    => chart_hours($pid, $current['currency']),
+];
 ?>
 <section class="<?= UI_CARD ?>" id="sales-graph">
-  <div class="flex items-center justify-between gap-2">
+  <div class="flex flex-wrap items-center justify-between gap-2">
     <h2 class="text-sm font-semibold sm:text-base">Sales graph</h2>
-    <div class="flex rounded-lg bg-white/[0.06] p-0.5 text-xs font-medium" role="group" aria-label="Graph type">
-      <button type="button" data-mode="daily" class="rounded-md px-3 py-1.5">Daily</button>
-      <button type="button" data-mode="weekly" class="rounded-md px-3 py-1.5">Weekly</button>
+    <div class="flex w-full rounded-lg bg-white/[0.06] p-0.5 text-xs font-medium sm:w-auto" role="group" aria-label="Graph period">
+      <?php foreach (['hourly' => 'Today', 'daily' => 'Daily', 'weekly' => 'Weekly', 'monthly' => 'Monthly'] as $mode => $label): ?>
+        <button type="button" data-mode="<?= $mode ?>" class="flex-1 rounded-md px-3 py-1.5 sm:flex-none"><?= $label ?></button>
+      <?php endforeach; ?>
     </div>
   </div>
 
   <div class="mt-3 grid grid-cols-2 gap-2" data-compare></div>
 
-  <div class="mt-4 flex items-center justify-between">
-    <button type="button" data-move="-1" class="flex h-9 w-9 items-center justify-center rounded-lg bg-white/[0.06] text-lg disabled:opacity-30" aria-label="Older">‹</button>
+  <div class="mt-3 flex items-center justify-between">
+    <button type="button" data-move="-1" class="flex h-9 w-9 items-center justify-center rounded-lg bg-white/[0.06] text-lg disabled:invisible" aria-label="Older">‹</button>
     <p class="text-xs font-medium text-slate-300" data-range></p>
-    <button type="button" data-move="1" class="flex h-9 w-9 items-center justify-center rounded-lg bg-white/[0.06] text-lg disabled:opacity-30" aria-label="Newer">›</button>
+    <button type="button" data-move="1" class="flex h-9 w-9 items-center justify-center rounded-lg bg-white/[0.06] text-lg disabled:invisible" aria-label="Newer">›</button>
   </div>
 
-  <div class="mt-4 flex gap-2">
-    <div class="relative h-44 w-9 shrink-0 text-[10px] text-slate-500" data-axis aria-hidden="true"></div>
-    <div class="min-w-0 flex-1">
-      <div class="relative h-44">
-        <div class="absolute inset-0" data-grid aria-hidden="true"></div>
-        <div class="absolute inset-0 flex" data-bars></div>
-      </div>
-      <div class="mt-1.5 flex text-center text-[10px] text-slate-400" data-labels></div>
-    </div>
+  <div class="mt-3 touch-pan-y select-none" data-plot></div>
+
+  <div class="mt-1 flex items-center justify-center gap-4 text-[10px] text-slate-400" data-legend>
+    <span class="flex items-center gap-1.5"><i class="block h-0.5 w-5 rounded bg-emerald-400"></i><span data-legend-now></span></span>
+    <span class="flex items-center gap-1.5" data-legend-before><i class="block w-5 border-t-2 border-dashed border-slate-500"></i><span></span></span>
   </div>
 
   <div class="mt-3 rounded-xl border border-white/10 bg-white/[0.03] p-3" aria-live="polite">
@@ -54,23 +57,32 @@ $chartData = ['today' => date('Y-m-d'), 'currency' => $current['currency'], 'day
   const symbol = data.currency === 'INR' ? '₹' : data.currency + ' ';
   const money = (n) => symbol + n.toLocaleString(data.currency === 'INR' ? 'en-IN' : 'en-US', { maximumFractionDigits: 2 });
   const compact = (n) => n >= 100000 && data.currency === 'INR' ? +(n / 100000).toFixed(1) + 'L' : n >= 1000 ? +(n / 1000).toFixed(1) + 'k' : String(+n.toFixed(1));
+  const add = (out, d) => { if (d) { out.total += d[0]; out.count += d[1]; out.sent += d[2]; } return out; };
+  const zero = () => ({ total: 0, count: 0, sent: 0 });
   const sum = (from, to) => {
-    const out = { total: 0, count: 0, sent: 0 };
-    for (let t = from; t <= to; t += DAY) {
-      const d = data.days[key(t)];
-      if (d) { out.total += d[0]; out.count += d[1]; out.sent += d[2]; }
-    }
+    const out = zero();
+    for (let t = from; t <= to; t += DAY) add(out, data.days[key(t)]);
     return out;
   };
+  const hour = (t, h) => add(zero(), (data.hours[key(t)] || [])[h]);
+  const clock = (h) => (h % 12 || 12) + (h < 12 ? ' am' : ' pm');
   const weekStart = today - new Date(today).getUTCDay() * DAY;
+  const month = (n) => { const d = new Date(today); return Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + n, 1); };
   const first = Object.keys(data.days).sort()[0];
   const firstDay = first ? Date.parse(first + 'T00:00:00Z') : today;
   let mode = 'daily', offset = 0, selected = null;
+  const compareOn = () => { try { return localStorage.getItem('spt-compare') !== '0'; } catch (e) { return true; } };
 
   const el = (tag, cls, text) => {
     const node = document.createElement(tag);
     if (cls) node.className = cls;
     if (text !== undefined) node.textContent = text;
+    return node;
+  };
+  const svg = (tag, attrs, parent) => {
+    const node = document.createElementNS('http://www.w3.org/2000/svg', tag);
+    for (const k in attrs) node.setAttribute(k, attrs[k]);
+    if (parent) parent.appendChild(node);
     return node;
   };
 
@@ -79,27 +91,37 @@ $chartData = ['today' => date('Y-m-d'), 'currency' => $current['currency'], 'day
     card.appendChild(el('p', 'text-[10px] text-slate-400', title));
     const line = el('p', 'mt-0.5 flex flex-wrap items-baseline gap-x-1.5');
     line.appendChild(el('span', 'text-sm font-semibold text-white', money(now.total)));
-    if (before.total > 0) {
+    if (compareOn() && before.total > 0) {
       const change = Math.round((now.total - before.total) / before.total * 100);
       line.appendChild(el('span', 'text-[10px] font-semibold ' + (change >= 0 ? 'text-emerald-400' : 'text-red-400'), (change >= 0 ? '▲ ' : '▼ ') + Math.abs(change) + '%'));
     }
     card.appendChild(line);
-    card.appendChild(el('p', 'mt-0.5 text-[10px] text-slate-500', beforeLabel + ': ' + money(before.total)));
+    card.appendChild(el('p', 'mt-0.5 text-[10px] text-slate-500', compareOn() ? beforeLabel + ': ' + money(before.total) : now.count + (now.count === 1 ? ' transaction' : ' transactions')));
     return card;
   };
 
-  const buckets = () => {
+  // Each point: its own figures, the matching point of the period before, and whether it has happened yet.
+  const series = () => {
     const list = [];
-    for (let i = 0; i < 7; i++) {
-      if (mode === 'daily') {
+    if (mode === 'hourly') {
+      for (let h = 0; h < 24; h++) list.push({ label: h % 6 === 0 ? clock(h) : '', title: 'Today, ' + clock(h) + ' – ' + clock((h + 1) % 24), ...hour(today, h), before: hour(today - DAY, h), future: h > data.hour });
+    } else if (mode === 'daily') {
+      for (let i = 0; i < 7; i++) {
         const t = weekStart + (offset * 7 + i) * DAY;
-        list.push({ from: t, to: t, label: 'SMTWTFS'[i], sub: String(new Date(t).getUTCDate()), title: fmt(t, { weekday: 'long', day: 'numeric', month: 'short' }) });
-      } else {
-        const from = weekStart + (offset * 7 + i - 6) * 7 * DAY;
-        list.push({ from, to: from + 6 * DAY, label: String(new Date(from).getUTCDate()), sub: fmt(from, { month: 'short' }), title: short(from) + ' – ' + short(from + 6 * DAY) });
+        list.push({ from: t, to: t, label: 'SMTWTFS'[i], sub: String(new Date(t).getUTCDate()), title: fmt(t, { weekday: 'long', day: 'numeric', month: 'short' }), ...sum(t, t), before: sum(t - 7 * DAY, t - 7 * DAY), future: t > today });
+      }
+    } else if (mode === 'weekly') {
+      for (let i = 0; i < 7; i++) {
+        const t = weekStart + (offset * 7 + i - 6) * 7 * DAY;
+        list.push({ from: t, to: t + 6 * DAY, label: String(new Date(t).getUTCDate()), sub: fmt(t, { month: 'short' }), title: short(t) + ' – ' + short(t + 6 * DAY), ...sum(t, t + 6 * DAY), before: sum(t - 49 * DAY, t - 43 * DAY), future: t > today });
+      }
+    } else {
+      for (let i = 0; i < 6; i++) {
+        const n = offset * 6 + i - 5, from = month(n), to = month(n + 1) - DAY;
+        list.push({ from, to, label: fmt(from, { month: 'short' }), sub: fmt(from, { year: '2-digit' }), title: fmt(from, { month: 'long', year: 'numeric' }), ...sum(from, to), before: sum(month(n - 6), month(n - 5) - DAY), future: from > today });
       }
     }
-    return list.map((b) => ({ ...b, ...sum(b.from, b.to), future: b.from > today }));
+    return list;
   };
 
   const scale = (max) => {
@@ -109,11 +131,13 @@ $chartData = ['today' => date('Y-m-d'), 'currency' => $current['currency'], 'day
     return { step, top: Math.ceil(max / step) * step };
   };
 
-  const detail = (b) => {
-    q('detail-title').textContent = b.title;
+  const detail = (p) => {
+    q('detail-title').textContent = p.title;
     const list = q('detail');
     list.replaceChildren();
-    [['Collection', money(b.total)], ['Transactions', String(b.count)], ['Sent to Meta', String(b.sent)], ['Average', money(b.count ? Math.round(b.total / b.count) : 0)]].forEach(([name, value]) => {
+    const rows = [['Collection', money(p.total)], ['Transactions', String(p.count)], ['Sent to Meta', String(p.sent)]];
+    rows.push(compareOn() ? ['Before', money(p.before.total)] : ['Average', money(p.count ? Math.round(p.total / p.count) : 0)]);
+    rows.forEach(([name, value]) => {
       const box = el('div');
       box.appendChild(el('dt', 'text-[10px] text-slate-500', name));
       box.appendChild(el('dd', 'text-sm font-semibold text-white', value));
@@ -121,47 +145,70 @@ $chartData = ['today' => date('Y-m-d'), 'currency' => $current['currency'], 'day
     });
   };
 
+  const path = (pts) => pts.map((p, i) => {
+    if (i === 0) return 'M' + p[0] + ' ' + p[1];
+    const mid = (pts[i - 1][0] + p[0]) / 2;
+    return 'C' + mid + ' ' + pts[i - 1][1] + ' ' + mid + ' ' + p[1] + ' ' + p[0] + ' ' + p[1];
+  }).join('');
+
   const draw = () => {
-    const list = buckets();
-    const max = Math.max(...list.map((b) => b.total));
+    const list = series();
+    const compare = compareOn();
+    const max = Math.max(...list.map((p) => Math.max(p.future ? 0 : p.total, compare ? p.before.total : 0)));
     const { step, top } = scale(max);
-    const axis = q('axis'), grid = q('grid'), bars = q('bars'), labels = q('labels');
-    [axis, grid, bars, labels].forEach((n) => n.replaceChildren());
+    if (selected === null || !list[selected] || list[selected].future) {
+      selected = 0;
+      list.forEach((p, i) => { if (!p.future && p.count > 0) selected = i; });
+    }
+
+    const plot = q('plot');
+    const W = Math.max(240, plot.clientWidth), H = 220;
+    const L = 34, R = 12, T = 10, B = 38, w = W - L - R, h = H - T - B;
+    const x = (i) => L + 6 + (w - 12) * i / (list.length - 1);
+    const y = (v) => T + h - v / top * h;
+    const chart = svg('svg', { width: W, height: H, role: 'img', 'aria-label': 'Sales graph', style: 'display:block;cursor:crosshair' });
+    const defs = svg('defs', {}, chart);
+    const grad = svg('linearGradient', { id: 'spt-fill', x1: 0, y1: 0, x2: 0, y2: 1 }, defs);
+    svg('stop', { offset: 0, 'stop-color': '#34d399', 'stop-opacity': .38 }, grad);
+    svg('stop', { offset: 1, 'stop-color': '#34d399', 'stop-opacity': 0 }, grad);
+
     for (let v = 0; v <= top + step / 2; v += step) {
-      const pct = v / top * 100;
-      const tick = el('span', 'absolute right-0 translate-y-1/2', compact(v));
-      tick.style.bottom = pct + '%';
-      axis.appendChild(tick);
-      const line = el('span', 'absolute inset-x-0 border-t border-white/[0.06]');
-      line.style.bottom = pct + '%';
-      grid.appendChild(line);
+      svg('line', { x1: L, x2: W - R, y1: y(v), y2: y(v), stroke: '#ffffff', 'stroke-opacity': .07 }, chart);
+      svg('text', { x: L - 6, y: y(v) + 3, 'text-anchor': 'end', 'font-size': 10, fill: '#64748b' }, chart).textContent = compact(v);
     }
-    if (selected === null || selected > 6 || list[selected].future) {
-      selected = -1;
-      list.forEach((b, i) => { if (!b.future && (b.count > 0 || selected < 0)) selected = i; });
-      if (selected < 0) selected = 0;
-    }
-    list.forEach((b, i) => {
-      const on = i === selected;
-      const button = el('button', 'flex h-full min-w-0 flex-1 items-end justify-center rounded-lg [-webkit-tap-highlight-color:transparent] ' + (on ? 'bg-white/[0.05]' : ''));
-      button.type = 'button';
-      button.disabled = b.future;
-      button.setAttribute('aria-label', b.title + ': ' + money(b.total) + ', ' + b.count + ' transactions');
-      const bar = el('span', 'block w-2.5 rounded-t-full transition-[height,background-color] duration-300 sm:w-3.5 ' + (on ? 'bg-emerald-400' : 'bg-[#15803d]'));
-      bar.style.height = b.total > 0 ? Math.max(2, b.total / top * 100) + '%' : '0';
-      button.appendChild(bar);
-      button.addEventListener('click', () => { selected = i; draw(); });
-      bars.appendChild(button);
-      const label = el('span', 'min-w-0 flex-1 ' + (on ? 'text-emerald-300' : ''));
-      label.appendChild(el('span', 'block font-semibold', b.label));
-      label.appendChild(el('span', 'block text-[9px] text-slate-500', b.sub));
-      labels.appendChild(label);
+    list.forEach((p, i) => {
+      if (!p.label) return;
+      svg('line', { x1: x(i), x2: x(i), y1: T, y2: T + h, stroke: '#ffffff', 'stroke-opacity': .04 }, chart);
+      svg('text', { x: x(i), y: T + h + 17, 'text-anchor': 'middle', 'font-size': 10, 'font-weight': 600, fill: i === selected ? '#6ee7b7' : '#94a3b8' }, chart).textContent = p.label;
+      if (p.sub) svg('text', { x: x(i), y: T + h + 30, 'text-anchor': 'middle', 'font-size': 9, fill: '#64748b' }, chart).textContent = p.sub;
     });
-    detail(list[selected]);
-    q('range').textContent = short(list[0].from) + ' – ' + short(list[6].to);
-    q('highest').textContent = (mode === 'daily' ? 'Highest day: ' : 'Highest week: ') + money(max);
-    root.querySelector('[data-move="1"]').disabled = offset >= 0;
-    root.querySelector('[data-move="-1"]').disabled = list[0].from <= firstDay;
+
+    if (compare) {
+      svg('path', { d: path(list.map((p, i) => [x(i), y(p.before.total)])), fill: 'none', stroke: '#64748b', 'stroke-width': 1.5, 'stroke-dasharray': '4 4', 'stroke-linecap': 'round' }, chart);
+    }
+    const now = list.map((p, i) => [x(i), y(p.total)]).filter((_, i) => !list[i].future);
+    if (now.length > 1) {
+      svg('path', { d: path(now) + 'L' + now[now.length - 1][0] + ' ' + (T + h) + 'L' + now[0][0] + ' ' + (T + h) + 'Z', fill: 'url(#spt-fill)' }, chart);
+      svg('path', { d: path(now), fill: 'none', stroke: '#34d399', 'stroke-width': 2.2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, chart);
+    }
+    if (mode !== 'hourly' || now.length === 1) now.forEach((pt) => svg('circle', { cx: pt[0], cy: pt[1], r: 2.6, fill: '#34d399' }, chart));
+
+    const sel = list[selected];
+    svg('line', { x1: x(selected), x2: x(selected), y1: T, y2: T + h, stroke: '#34d399', 'stroke-opacity': .45 }, chart);
+    if (compare) svg('circle', { cx: x(selected), cy: y(sel.before.total), r: 3.5, fill: '#19191b', stroke: '#94a3b8', 'stroke-width': 1.5 }, chart);
+    if (!sel.future) svg('circle', { cx: x(selected), cy: y(sel.total), r: 5, fill: '#34d399', stroke: '#19191b', 'stroke-width': 2 }, chart);
+    plot.replaceChildren(chart);
+
+    detail(sel);
+    const names = { hourly: ['Today', 'Yesterday'], daily: ['This week', 'Week before'], weekly: ['These weeks', '7 weeks before'], monthly: ['These months', '6 months before'] }[mode];
+    q('legend-now').textContent = offset === 0 ? names[0] : 'Selected';
+    q('legend-before').style.display = compare ? '' : 'none';
+    q('legend-before').lastElementChild.textContent = names[1];
+    q('range').textContent = mode === 'hourly' ? short(today) : short(list[0].from) + ' – ' + short(list[list.length - 1].to);
+    const best = Math.max(...list.map((p) => p.future ? 0 : p.total));
+    q('highest').textContent = { hourly: 'Highest hour: ', daily: 'Highest day: ', weekly: 'Highest week: ', monthly: 'Highest month: ' }[mode] + money(best);
+    root.querySelector('[data-move="1"]').disabled = mode === 'hourly' || offset >= 0;
+    root.querySelector('[data-move="-1"]').disabled = mode === 'hourly' || list[0].from <= firstDay;
     root.querySelectorAll('[data-mode]').forEach((b) => {
       b.classList.toggle('bg-[#15803d]', b.dataset.mode === mode);
       b.classList.toggle('text-white', b.dataset.mode === mode);
@@ -169,12 +216,25 @@ $chartData = ['today' => date('Y-m-d'), 'currency' => $current['currency'], 'day
     });
   };
 
-  q('compare').append(
+  const pick = (event) => {
+    const chart = q('plot').firstElementChild, box = chart.getBoundingClientRect();
+    const list = series(), ratio = (event.clientX - box.left - 40) / (box.width - 58);
+    const i = Math.max(0, Math.min(list.length - 1, Math.round(ratio * (list.length - 1))));
+    if (i !== selected && !list[i].future) { selected = i; draw(); }
+  };
+  q('plot').addEventListener('pointerdown', pick);
+  q('plot').addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse' || e.buttons) pick(e); });
+
+  const cards = () => q('compare').replaceChildren(
     compareCard('Today', sum(today, today), sum(today - DAY, today - DAY), 'Yesterday'),
     compareCard('This week', sum(weekStart, today), sum(weekStart - 7 * DAY, today - 7 * DAY), 'Last week, same days')
   );
   root.querySelectorAll('[data-mode]').forEach((b) => b.addEventListener('click', () => { mode = b.dataset.mode; offset = 0; selected = null; draw(); }));
-  root.querySelectorAll('[data-move]').forEach((b) => b.addEventListener('click', () => { offset += (mode === 'daily' ? 1 : 7) * Number(b.dataset.move); offset = Math.min(0, offset); selected = null; draw(); }));
+  root.querySelectorAll('[data-move]').forEach((b) => b.addEventListener('click', () => { offset = Math.min(0, offset + (mode === 'weekly' ? 7 : 1) * Number(b.dataset.move)); selected = null; draw(); }));
+  cards();
   draw();
+  let width = q('plot').clientWidth;
+  new ResizeObserver(() => { if (q('plot').clientWidth !== width) { width = q('plot').clientWidth; draw(); } }).observe(q('plot'));
+  window.addEventListener('pageshow', () => { cards(); draw(); });
 })();
 </script>
