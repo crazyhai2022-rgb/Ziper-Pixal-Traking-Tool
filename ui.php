@@ -13,7 +13,7 @@ const UI_PRE   = 'max-h-72 overflow-auto rounded-xl bg-black/50 p-3 text-xs text
 function brand(string $size = 'text-lg'): string
 {
     return '<span class="inline-flex items-center gap-2 font-extrabold tracking-tight ' . $size . '">'
-        . '<img src="logo.svg" alt="" class="h-[1.9em] w-[1.9em]">'
+        . '<img src="logo.png" alt="" class="h-[2.1em] w-[2.1em] rounded-xl bg-white">'
         . '<span class="text-white">SkyPay<span class="bg-gradient-to-r from-cyan-300 to-violet-400 bg-clip-text text-transparent">Track</span></span></span>';
 }
 

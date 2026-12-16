@@ -164,7 +164,7 @@ function page_header(string $title): void
         . '<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">'
         . '<meta name="theme-color" content="#070a14">'
         . '<title>' . e($title) . '</title>'
-        . '<link rel="icon" type="image/svg+xml" href="logo.svg">'
+        . '<link rel="icon" type="image/png" href="logo.png"><link rel="apple-touch-icon" href="logo.png">'
         . '<script src="https://cdn.tailwindcss.com"></script>'
         . '<style>:root{color-scheme:dark}body{background-color:#070a14;background-image:'
         . 'radial-gradient(60rem 30rem at 85% -10%,rgba(6,182,212,.20),transparent 60%),'
