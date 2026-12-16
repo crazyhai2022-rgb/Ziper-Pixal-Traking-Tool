@@ -93,7 +93,7 @@ page_header('Sign up');
         <input class="<?= UI_INPUT ?>" type="password" name="password" required minlength="8" autocomplete="new-password" placeholder="At least 8 characters"></label>
       <button class="<?= UI_BTN ?> w-full py-3">Create account</button>
     <?php endif; ?>
-    <p class="text-center text-sm text-slate-300">Already have an account? <a class="font-semibold text-cyan-300 hover:underline" href="login.php">Login</a></p>
+    <p class="text-center text-sm text-slate-300">Already have an account? <a class="font-semibold text-red-300 hover:underline" href="login.php">Login</a></p>
   </form>
 </main>
 <?php

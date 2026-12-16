@@ -30,23 +30,23 @@ page_header('SkyPayTrack · Payment tracking and Meta Conversions API');
 <main class="mx-auto max-w-6xl px-4">
   <section class="grid items-center gap-10 py-12 lg:grid-cols-2 lg:py-20">
     <div>
-      <p class="inline-block rounded-full border border-cyan-400/30 bg-cyan-400/10 px-3 py-1 text-xs font-semibold text-cyan-200">Cashfree · Razorpay · Meta Conversions API</p>
-      <h1 class="mt-5 text-4xl font-extrabold leading-tight text-white sm:text-5xl">Every payment tracked. <span class="text-[#4da3ff]">Every sale sent to Meta.</span></h1>
+      <p class="inline-block rounded-full border border-red-400/30 bg-red-400/10 px-3 py-1 text-xs font-semibold text-red-200">Cashfree · Razorpay · Meta Conversions API</p>
+      <h1 class="mt-5 text-4xl font-extrabold leading-tight text-white sm:text-5xl">Every payment tracked. <span class="text-[#ee6a70]">Every sale sent to Meta.</span></h1>
       <p class="mt-5 max-w-xl text-lg text-slate-300">Connect your payment gateway once. SkyPayTrack sends each successful payment to your Meta Pixel as a Purchase, server to server, and shows your sales in one clean dashboard.</p>
       <div class="mt-8 flex flex-wrap gap-3">
         <a class="<?= UI_BTN ?> px-6 py-3" href="<?= $ctaLink ?>"><?= $ctaText ?> →</a>
         <a class="<?= UI_BTN2 ?> px-6 py-3" href="#how">How it works</a>
       </div>
     </div>
-    <div class="rounded-[2rem] border border-white/10 bg-white/[0.05] p-5 shadow-2xl shadow-cyan-500/10 sm:p-7" aria-hidden="true">
+    <div class="rounded-[2rem] border border-white/10 bg-white/[0.05] p-5 shadow-2xl shadow-red-500/10 sm:p-7" aria-hidden="true">
       <p class="text-xs font-semibold uppercase tracking-widest text-slate-400">Example dashboard</p>
       <div class="mt-4 grid grid-cols-2 gap-3">
         <div class="rounded-2xl border border-emerald-400/20 bg-emerald-400/10 p-4"><p class="text-xs text-slate-300">Today's sales</p><p class="mt-1 text-2xl font-extrabold text-white">₹12,450</p><p class="text-xs text-emerald-300">38 transactions</p></div>
-        <div class="rounded-2xl border border-violet-400/20 bg-violet-400/10 p-4"><p class="text-xs text-slate-300">Sent to Meta</p><p class="mt-1 text-2xl font-extrabold text-white">38 / 38</p><p class="text-xs text-violet-300">Purchase events</p></div>
+        <div class="rounded-2xl border border-white/10 bg-white/[0.04] p-4"><p class="text-xs text-slate-300">Sent to Meta</p><p class="mt-1 text-2xl font-extrabold text-white">38 / 38</p><p class="text-xs text-slate-400">Purchase events</p></div>
       </div>
       <div class="mt-5 flex h-32 items-end gap-2">
         <?php foreach ([35, 52, 44, 68, 58, 80, 72, 100] as $h): ?>
-          <div class="flex-1 rounded-t-lg bg-[#0b63ce]" style="height: <?= $h ?>%"></div>
+          <div class="flex-1 rounded-t-lg bg-[#bf2c33]" style="height: <?= $h ?>%"></div>
         <?php endforeach; ?>
       </div>
     </div>
@@ -72,12 +72,12 @@ page_header('SkyPayTrack · Payment tracking and Meta Conversions API');
     <h2 class="text-center text-2xl font-bold text-white sm:text-3xl">Live in 3 steps</h2>
     <ol class="mt-8 grid gap-4 md:grid-cols-3">
       <?php foreach ([['Create a project', 'Sign up and name your website or business.'], ['Connect', 'Paste your webhook URL into Cashfree or Razorpay, and add your Meta Pixel ID and token.'], ['Track', 'Payments appear on your dashboard and go to Meta as Purchase events.']] as $i => [$title, $text]): ?>
-        <li class="<?= UI_CARD ?>"><span class="flex h-10 w-10 items-center justify-center rounded-full bg-[#0b63ce] font-bold text-white"><?= $i + 1 ?></span><h3 class="mt-3 font-bold text-white"><?= $title ?></h3><p class="mt-1 text-sm text-slate-300"><?= $text ?></p></li>
+        <li class="<?= UI_CARD ?>"><span class="flex h-10 w-10 items-center justify-center rounded-full bg-[#bf2c33] font-bold text-white"><?= $i + 1 ?></span><h3 class="mt-3 font-bold text-white"><?= $title ?></h3><p class="mt-1 text-sm text-slate-300"><?= $text ?></p></li>
       <?php endforeach; ?>
     </ol>
   </section>
 
-  <section class="my-10 rounded-[2rem] border border-white/10 bg-[#111827] p-8 text-center sm:p-12">
+  <section class="my-10 rounded-[2rem] border border-white/10 bg-[#19191b] p-8 text-center sm:p-12">
     <h2 class="text-2xl font-bold text-white sm:text-3xl">Start tracking your payments today</h2>
     <a class="<?= UI_BTN ?> mt-6 px-6 py-3" href="<?= $ctaLink ?>"><?= $ctaText ?> →</a>
   </section>

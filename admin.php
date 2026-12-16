@@ -93,10 +93,10 @@ page_header('Admin · SkyPayTrack');
       <?php foreach ($users as $u): ?>
         <li class="py-4">
           <div class="flex flex-wrap items-center gap-3">
-            <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#0b63ce] font-bold text-white"><?= e(mb_strtoupper(mb_substr($u['name'], 0, 1))) ?></span>
+            <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#bf2c33] font-bold text-white"><?= e(mb_strtoupper(mb_substr($u['name'], 0, 1))) ?></span>
             <div class="min-w-0 flex-1">
               <p class="truncate font-semibold text-white"><?= e($u['name']) ?>
-                <?php if ($u['is_admin']): ?><span class="ml-1 rounded-full bg-violet-500/20 px-2 text-xs text-violet-200">Admin</span><?php endif; ?>
+                <?php if ($u['is_admin']): ?><span class="ml-1 rounded-full bg-white/10 px-2 text-xs text-slate-300">Admin</span><?php endif; ?>
                 <?php if ($u['blocked']): ?><span class="ml-1 rounded-full bg-red-500/20 px-2 text-xs text-red-200">Blocked</span><?php endif; ?></p>
               <p class="break-all text-xs text-slate-400"><?= e($u['email'] ?: $u['username']) ?><?= $u['category'] !== '' ? ' · ' . e($u['category']) : '' ?></p>
               <p class="text-xs text-slate-400">Joined <?= e(date('d M Y', (int) $u['created_at'])) ?> · <?= (int) $u['projects'] ?> projects · <?= number_format((int) $u['payments']) ?> payments</p>
@@ -107,7 +107,7 @@ page_header('Admin · SkyPayTrack');
             <?php endif; ?>
           </div>
           <details class="mt-2">
-            <summary class="cursor-pointer text-xs text-cyan-300">Change password</summary>
+            <summary class="cursor-pointer text-xs text-red-300">Change password</summary>
             <form method="post" class="mt-2 flex gap-2" autocomplete="off"><?= csrf_field() ?><input type="hidden" name="action" value="password"><input type="hidden" name="id" value="<?= (int) $u['id'] ?>">
               <input class="<?= UI_INPUT ?> !mt-0" type="password" name="password" minlength="8" required autocomplete="new-password" placeholder="New password">
               <button class="<?= UI_BTN ?>">Save</button></form>

@@ -30,7 +30,7 @@ $secretField = static function (string $key, string $label) use ($current): void
         <?php foreach (avatar_list() as $i => [$avatarName]): ?>
           <label class="cursor-pointer text-center text-xs">
             <input type="radio" name="avatar" value="<?= $i ?>" class="peer sr-only" <?= (int) $current['avatar'] === $i ? 'checked' : '' ?>>
-            <span class="block rounded-full p-1 ring-2 ring-transparent peer-checked:ring-cyan-400 peer-focus-visible:ring-indigo-300"><?= avatar_svg($i, 'h-14 w-14') ?></span>
+            <span class="block rounded-full p-1 ring-2 ring-transparent peer-checked:ring-red-400 peer-focus-visible:ring-indigo-300"><?= avatar_svg($i, 'h-14 w-14') ?></span>
             <?= $avatarName ?>
           </label>
         <?php endforeach; ?>
@@ -49,7 +49,7 @@ $secretField = static function (string $key, string $label) use ($current): void
       <?php foreach (['cashfree' => ['Cashfree', 'Payment Forms and Payment Gateway'], 'razorpay' => ['Razorpay', 'Checkout, Payment Links and Pages']] as $key => [$title, $note]): ?>
         <label class="cursor-pointer">
           <input type="radio" name="gateway" value="<?= $key ?>" class="peer sr-only" <?= $current['gateway'] === $key ? 'checked' : '' ?>>
-          <span class="block rounded-2xl border-2 border-white/10 p-4 peer-checked:border-cyan-400 peer-checked:bg-cyan-400/10 peer-focus-visible:ring-2">
+          <span class="block rounded-2xl border-2 border-white/10 p-4 peer-checked:border-red-400 peer-checked:bg-red-400/10 peer-focus-visible:ring-2">
             <span class="block font-bold"><?= $title ?></span><span class="text-xs text-slate-400"><?= $note ?></span>
           </span>
         </label>
