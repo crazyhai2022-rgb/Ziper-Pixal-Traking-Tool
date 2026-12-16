@@ -266,11 +266,47 @@ $nav = ['home' => ['home', 'Dashboard'], 'settings' => ['settings', 'Settings'],
 page_header($current['name'] . ' · ' . $nav[$tab][1] . ' · SkyPayTrack');
 ?>
 <div class="mx-auto flex max-w-7xl flex-col lg:flex-row lg:gap-2 lg:p-3">
-  <aside class="p-4 lg:sticky lg:top-3 lg:flex lg:min-h-[calc(100vh-1.5rem)] lg:w-64 lg:shrink-0 lg:flex-col lg:self-start lg:rounded-3xl lg:border lg:border-white/10 lg:bg-white/[0.04]">
+  <aside class="p-4 pb-3 lg:sticky lg:top-3 lg:flex lg:min-h-[calc(100vh-1.5rem)] lg:w-64 lg:shrink-0 lg:flex-col lg:self-start lg:rounded-3xl lg:border lg:border-white/10 lg:bg-white/[0.04]">
     <div class="flex items-center justify-between">
       <a href="index.php"><?= brand() ?></a>
-      <form method="post" action="logout.php" class="lg:hidden"><?= csrf_field() ?><button class="<?= UI_BTN2 ?>" aria-label="Logout"><?= icon('logout') ?></button></form>
+      <?php $row = 'flex min-h-[44px] w-full items-center gap-3 rounded-2xl px-3 text-sm font-semibold text-slate-200 hover:bg-white/10'; ?>
+      <details id="profile-menu" class="relative z-30 lg:hidden">
+        <summary class="flex h-11 w-11 cursor-pointer list-none items-center justify-center rounded-full bg-gradient-to-br from-blue-600 to-violet-500 text-lg font-bold text-white ring-2 ring-white/20 [&::-webkit-details-marker]:hidden" aria-label="Profile menu"><?= e(mb_strtoupper(mb_substr($me['name'], 0, 1))) ?></summary>
+        <div class="absolute right-0 top-[3.25rem] max-h-[70vh] w-[min(18rem,calc(100vw-2rem))] overflow-y-auto overscroll-contain rounded-3xl border border-white/15 bg-slate-900 p-2 shadow-2xl shadow-black/60">
+          <div class="border-b border-white/10 px-3 pb-3 pt-2">
+            <p class="truncate font-semibold text-white"><?= e($me['name']) ?></p>
+            <p class="truncate text-xs text-slate-400"><?= e($me['email'] ?: $me['username']) ?></p>
+          </div>
+          <p class="px-3 pb-1 pt-3 text-xs font-semibold uppercase tracking-widest text-slate-500">Projects</p>
+          <?php foreach ($allProjects as $item): $active = (int) $item['id'] === $pid; ?>
+            <a href="dashboard.php?p=<?= (int) $item['id'] ?>&tab=<?= $tab ?>" class="<?= $row ?> <?= $active ? 'bg-white/10' : '' ?>">
+              <?= avatar_svg((int) $item['avatar'], 'h-8 w-8') ?><span class="min-w-0 flex-1 truncate"><?= e($item['name']) ?></span><?= $active ? '<span class="text-cyan-300">✓</span>' : '' ?>
+            </a>
+          <?php endforeach; ?>
+          <details>
+            <summary class="<?= $row ?> cursor-pointer list-none !text-cyan-300 [&::-webkit-details-marker]:hidden"><span class="w-8 text-center text-xl">+</span> New project</summary>
+            <form method="post" class="space-y-2 rounded-2xl bg-white/[0.04] p-3">
+              <?= $hidden ?><input type="hidden" name="action" value="new_project">
+              <label class="block text-sm font-medium">Website or client name<input class="<?= UI_INPUT ?>" name="name" maxlength="60" required placeholder="e.g. Sharma Coaching"></label>
+              <label class="block text-sm font-medium">Payment gateway<select class="<?= UI_INPUT ?>" name="gateway"><option value="cashfree">Cashfree</option><option value="razorpay">Razorpay</option></select></label>
+              <button class="<?= UI_BTN ?> w-full">Create project</button>
+            </form>
+          </details>
+          <div class="my-2 border-t border-white/10"></div>
+          <a class="<?= $row ?>" href="dashboard.php?p=<?= $pid ?>&tab=settings#profile"><span class="w-5 text-center">✏️</span> Edit name &amp; photo</a>
+          <?php foreach ($nav as $key => [$iconName, $label]): ?>
+            <a class="<?= $row ?>" href="dashboard.php?p=<?= $pid ?>&tab=<?= $key ?>"><?= icon($iconName) ?> <?= $label ?></a>
+          <?php endforeach; ?>
+          <?php if ($me['is_admin']): ?>
+            <a class="<?= $row ?>" href="admin.php"><?= icon('admin') ?> Admin panel</a>
+          <?php endif; ?>
+          <a class="<?= $row ?>" href="index.php"><span class="w-5 text-center">🌐</span> Website home</a>
+          <div class="my-2 border-t border-white/10"></div>
+          <form method="post" action="logout.php"><?= csrf_field() ?><button class="<?= $row ?> !text-red-300"><?= icon('logout') ?> Logout</button></form>
+        </div>
+      </details>
     </div>
+    <div class="hidden lg:block">
 
     <nav class="mt-6 hidden space-y-1 lg:block" aria-label="Pages">
       <?php foreach ($nav as $key => [$iconName, $label]): ?>
@@ -302,6 +338,7 @@ page_header($current['name'] . ' · ' . $nav[$tab][1] . ' · SkyPayTrack');
         <button class="<?= UI_BTN ?> w-full">Create project</button>
       </form>
     </details>
+    </div>
 
     <div class="mt-auto hidden items-center gap-3 rounded-2xl border border-white/10 bg-white/[0.04] p-3 lg:flex">
       <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-blue-600 to-violet-500 font-bold text-white"><?= e(mb_strtoupper(mb_substr($me['name'], 0, 1))) ?></span>
@@ -311,16 +348,16 @@ page_header($current['name'] . ' · ' . $nav[$tab][1] . ' · SkyPayTrack');
   </aside>
 
   <main class="min-w-0 flex-1 space-y-5 px-4 pb-28 lg:px-3 lg:pb-8 lg:pt-1">
-    <header class="flex flex-wrap items-center gap-4 rounded-3xl border border-white/10 bg-gradient-to-r from-blue-600/80 via-cyan-600/60 to-violet-600/80 p-5 text-white shadow-xl">
-      <?= avatar_svg((int) $current['avatar'], 'h-16 w-16 ring-4 ring-white/30') ?>
+    <header class="flex flex-wrap items-center gap-3 rounded-3xl border border-white/10 bg-gradient-to-r from-blue-600/80 via-cyan-600/60 to-violet-600/80 p-4 sm:gap-4 sm:p-5 text-white shadow-xl">
+      <?= avatar_svg((int) $current['avatar'], 'h-12 w-12 ring-4 ring-white/30 sm:h-16 sm:w-16') ?>
       <div class="min-w-0 flex-1">
-        <h1 class="truncate text-2xl font-extrabold"><?= e($current['name']) ?></h1>
+        <h1 class="truncate text-lg font-extrabold sm:text-2xl"><?= e($current['name']) ?></h1>
         <p class="mt-1 flex flex-wrap gap-2 text-xs font-semibold">
           <span class="rounded-full bg-white/20 px-2 py-1"><?= $gatewayName ?>: <?= $lastWebhook ? 'last webhook ' . e(date('d M, g:i A', $lastWebhook)) : 'no webhook yet' ?></span>
           <span class="rounded-full bg-white/20 px-2 py-1">Meta: <?= $metaReady ? 'connected ✓' : 'not set' ?></span>
         </p>
       </div>
-      <a href="dashboard.php?p=<?= $pid ?>&tab=settings#profile" class="w-full rounded-xl bg-white/20 px-3 py-2 text-center text-sm font-semibold hover:bg-white/30 sm:w-auto">✏️ Edit name &amp; photo</a>
+      <a href="dashboard.php?p=<?= $pid ?>&tab=settings#profile" class="hidden rounded-xl bg-white/20 px-3 py-2 text-center text-sm font-semibold hover:bg-white/30 lg:block">✏️ Edit name &amp; photo</a>
     </header>
 
     <nav class="fixed inset-x-3 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-20 mx-auto flex max-w-md items-center justify-around gap-1 rounded-full border border-white/15 bg-slate-900/80 p-1.5 shadow-2xl shadow-black/50 backdrop-blur-xl lg:hidden" aria-label="Pages">
@@ -357,6 +394,10 @@ document.querySelectorAll('form[data-confirm]').forEach((form) => {
   form.addEventListener('submit', (event) => {
     if (!confirm(form.dataset.confirm)) event.preventDefault();
   });
+});
+const profileMenu = document.getElementById('profile-menu');
+document.addEventListener('click', (event) => {
+  if (profileMenu && profileMenu.open && !profileMenu.contains(event.target)) profileMenu.open = false;
 });
 const auto = document.getElementById('auto-refresh');
 if (auto) {
