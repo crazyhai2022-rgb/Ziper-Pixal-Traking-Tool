@@ -14,6 +14,16 @@ DirectoryIndex index.php
     RewriteCond %{HTTP_HOST} !^(localhost|127\.0\.0\.1)(:\d+)?$
     RewriteCond %{REQUEST_URI} !webhook\.php$
     RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [R=301,L]
+
+    # Clean links: show /login instead of /login.php. Only page views are redirected,
+    # form posts and webhook.php are never touched.
+    RewriteCond %{REQUEST_METHOD} ^(GET|HEAD)$
+    RewriteCond %{THE_REQUEST} \s/+index\.php[?\s]
+    RewriteRule ^ / [R=302,L]
+    RewriteCond %{REQUEST_METHOD} ^(GET|HEAD)$
+    RewriteCond %{THE_REQUEST} \s/+(login|signup|dashboard|admin|report)\.php[?\s]
+    RewriteRule ^ /%1 [R=302,L]
+    RewriteRule ^(login|signup|dashboard|admin|report)$ $1.php [L]
 </IfModule>
 
 # Library files and sensitive file types can never be opened in a browser
