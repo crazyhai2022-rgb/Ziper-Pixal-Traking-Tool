@@ -25,13 +25,13 @@ $link   = static fn (array $extra): string => 'dashboard.php?' . http_build_quer
 $plural = static fn (int $n): string => number_format($n) . ' transaction' . ($n === 1 ? '' : 's');
 ?>
 <div class="grid grid-cols-2 gap-3 xl:grid-cols-4">
-  <?php foreach (['Today' => ['Today’s sales', 'bg-emerald-400/10 border-emerald-400/20'], 'This week' => ['This week', 'bg-sky-400/10 border-sky-400/20'],
-                  'This month' => ['This month', 'bg-violet-400/10 border-violet-400/20'], 'All time' => ['All time', 'bg-amber-400/10 border-amber-400/20']] as $key => [$label, $colour]):
+  <?php foreach (['Today' => ['Today’s sales', 'bg-[#111827] border-white/10'], 'This week' => ['This week', 'bg-[#111827] border-white/10'],
+                  'This month' => ['This month', 'bg-[#111827] border-white/10'], 'All time' => ['All time', 'bg-[#111827] border-white/10']] as $key => [$label, $colour]):
       $t = payment_totals($pid, ...$presets[$key]); ?>
-    <div class="rounded-2xl border p-4 <?= $colour ?>">
-      <p class="text-xs font-semibold uppercase text-slate-400"><?= $label ?></p>
-      <p class="mt-1 break-words text-xl font-extrabold sm:text-2xl"><?= e(money_list($t['amounts'], $current['currency'])) ?></p>
-      <p class="text-sm font-semibold text-slate-300"><?= $plural($t['count']) ?></p>
+    <div class="rounded-xl border p-3 sm:p-4 <?= $colour ?>">
+      <p class="text-[11px] text-slate-400"><?= $label ?></p>
+      <p class="mt-1 break-words text-base font-semibold sm:text-xl"><?= e(money_list($t['amounts'], $current['currency'])) ?></p>
+      <p class="text-[11px] text-slate-400"><?= $plural($t['count']) ?></p>
     </div>
   <?php endforeach; ?>
 </div>
@@ -40,7 +40,7 @@ $plural = static fn (int $n): string => number_format($n) . ' transaction' . ($n
   <div class="flex flex-wrap gap-2">
     <?php foreach ($presets as $label => [$pFrom, $pTo]): $on = $pFrom === $from && $pTo === $to; ?>
       <a href="dashboard.php?p=<?= $pid ?>&from=<?= $pFrom ?>&to=<?= $pTo ?>#report"
-         class="rounded-full border px-3 py-1 text-sm <?= $on ? 'border-cyan-400/50 bg-cyan-400/15 font-semibold text-cyan-200' : 'border-white/15 text-slate-300 hover:bg-white/5' ?>"><?= $label ?></a>
+         class="rounded-full border px-3 py-1 text-xs <?= $on ? 'border-[#0b63ce] bg-[#0b63ce] text-white' : 'border-white/15 text-slate-300 hover:bg-white/5' ?>"><?= $label ?></a>
     <?php endforeach; ?>
   </div>
   <form method="get" action="dashboard.php#report" class="mt-3 flex flex-wrap items-end gap-3">
@@ -52,13 +52,13 @@ $plural = static fn (int $n): string => number_format($n) . ' transaction' . ($n
 
   <div class="mt-5 flex flex-wrap items-end justify-between gap-3">
     <div>
-      <p class="text-xs font-semibold uppercase text-cyan-300"><?= e(date('d M Y', strtotime($from))) ?> – <?= e(date('d M Y', strtotime($to))) ?></p>
-      <p class="text-3xl font-extrabold"><?= e(money_list($totals['amounts'], $current['currency'])) ?></p>
+      <p class="text-xs font-semibold uppercase text-slate-400"><?= e(date('d M Y', strtotime($from))) ?> – <?= e(date('d M Y', strtotime($to))) ?></p>
+      <p class="text-2xl font-semibold"><?= e(money_list($totals['amounts'], $current['currency'])) ?></p>
       <p class="text-sm text-slate-300"><?= $plural($totals['count']) ?></p>
     </div>
     <div class="flex flex-wrap gap-2">
-      <a href="report.php?<?= e($query) ?>" class="<?= UI_BTN ?>">⬇ Download report (CSV)</a>
-      <a href="report.php?<?= e($query) ?>&type=daily" class="<?= UI_BTN2 ?>">⬇ Day-wise summary</a>
+      <a href="report.php?<?= e($query) ?>" class="<?= UI_BTN ?>">Download report (CSV)</a>
+      <a href="report.php?<?= e($query) ?>&type=daily" class="<?= UI_BTN2 ?>">Day-wise summary</a>
     </div>
   </div>
 
@@ -66,7 +66,7 @@ $plural = static fn (int $n): string => number_format($n) . ' transaction' . ($n
     <div class="mt-5 flex h-40 items-end gap-1" aria-label="Amount per day">
       <?php foreach ($chart as $d): $label = date('d M', strtotime($d['date'])) . ': ' . money($d['total'], $d['currency']) . ' · ' . $plural($d['count']); ?>
         <div class="flex h-full min-w-0 flex-1 flex-col justify-end" title="<?= e($label) ?>">
-          <div class="w-full max-w-[3rem] self-center rounded-t-md bg-gradient-to-t from-blue-600 to-cyan-300" style="height: <?= $maxDay > 0 ? max(3, round($d['total'] / $maxDay * 100)) : 0 ?>%"></div>
+          <div class="w-full max-w-[3rem] self-center rounded-t-md bg-[#0b63ce]" style="height: <?= $maxDay > 0 ? max(3, round($d['total'] / $maxDay * 100)) : 0 ?>%"></div>
         </div>
       <?php endforeach; ?>
     </div>
@@ -91,7 +91,7 @@ $plural = static fn (int $n): string => number_format($n) . ' transaction' . ($n
 
 <section class="<?= UI_CARD ?>" id="history">
   <div class="flex flex-wrap items-center justify-between gap-2">
-    <h2 class="text-lg font-bold">Payment history <span class="text-sm font-normal text-slate-400">(<?= number_format($matches) ?>)</span></h2>
+    <h2 class="text-sm font-semibold sm:text-base">Payment history <span class="text-sm font-normal text-slate-400">(<?= number_format($matches) ?>)</span></h2>
     <label class="flex items-center gap-1 text-sm"><input type="checkbox" id="auto-refresh"> Auto refresh</label>
   </div>
   <form method="get" action="dashboard.php#history" class="mt-3 flex gap-2">

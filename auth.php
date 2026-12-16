@@ -162,16 +162,11 @@ function page_header(string $title): void
 {
     echo '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">'
         . '<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">'
-        . '<meta name="theme-color" content="#070a14">'
+        . '<meta name="theme-color" content="#0a0e17">'
         . '<title>' . e($title) . '</title>'
         . '<link rel="icon" type="image/png" href="logo.png"><link rel="apple-touch-icon" href="logo.png">'
         . '<script src="https://cdn.tailwindcss.com"></script>'
-        . '<style>:root{color-scheme:dark}html{scroll-behavior:smooth}body{background-color:#070a14}'
-        // A fixed layer instead of background-attachment:fixed, which repaints the page on every scroll frame.
-        . 'body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;transform:translateZ(0);background-image:'
-        . 'radial-gradient(60rem 30rem at 85% -10%,rgba(6,182,212,.20),transparent 60%),'
-        . 'radial-gradient(50rem 30rem at -10% 10%,rgba(139,92,246,.22),transparent 60%),'
-        . 'radial-gradient(50rem 30rem at 50% 115%,rgba(37,99,235,.20),transparent 60%)}'
+        . '<style>:root{color-scheme:dark}html{scroll-behavior:smooth}body{background-color:#0a0e17}'
         . '@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}'
         . 'select option{background:#0f172a}@media(max-width:640px){input,select{font-size:16px!important}}</style>'
         . '</head><body class="min-h-screen text-slate-200 antialiased">';

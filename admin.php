@@ -93,7 +93,7 @@ page_header('Admin · SkyPayTrack');
       <?php foreach ($users as $u): ?>
         <li class="py-4">
           <div class="flex flex-wrap items-center gap-3">
-            <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-blue-600 to-violet-500 font-bold text-white"><?= e(mb_strtoupper(mb_substr($u['name'], 0, 1))) ?></span>
+            <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#0b63ce] font-bold text-white"><?= e(mb_strtoupper(mb_substr($u['name'], 0, 1))) ?></span>
             <div class="min-w-0 flex-1">
               <p class="truncate font-semibold text-white"><?= e($u['name']) ?>
                 <?php if ($u['is_admin']): ?><span class="ml-1 rounded-full bg-violet-500/20 px-2 text-xs text-violet-200">Admin</span><?php endif; ?>

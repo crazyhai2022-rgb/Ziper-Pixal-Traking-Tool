@@ -20,7 +20,7 @@ $secretField = static function (string $key, string $label) use ($current): void
 <?php };
 ?>
 <section class="<?= UI_CARD ?>" id="profile">
-  <h2 class="mb-3 text-lg font-bold">👤 Project profile</h2>
+  <h2 class="mb-3 text-sm font-semibold sm:text-base">Project profile</h2>
   <form method="post" class="space-y-4">
     <?= $hidden ?><input type="hidden" name="action" value="save">
     <label class="block max-w-md text-sm font-medium">Project name<input class="<?= UI_INPUT ?>" name="name" maxlength="60" required value="<?= e($current['name']) ?>"></label>
@@ -41,7 +41,7 @@ $secretField = static function (string $key, string $label) use ($current): void
 </section>
 
 <section class="<?= UI_CARD ?>" id="gateway">
-  <h2 class="text-lg font-bold">💳 1. Connect payment gateway</h2>
+  <h2 class="text-sm font-semibold sm:text-base">1. Connect payment gateway</h2>
   <p class="mb-3 text-sm text-slate-400">One project uses one gateway. To use both, make a separate project for each.</p>
   <form method="post" class="space-y-4" autocomplete="off" <?= $lastWebhook ? 'data-confirm="Payments are already coming in. If you change the gateway, webhooks from the old one will be rejected. Save?"' : '' ?>>
     <?= $hidden ?><input type="hidden" name="action" value="save">
@@ -88,7 +88,7 @@ $secretField = static function (string $key, string $label) use ($current): void
 </section>
 
 <section class="<?= UI_CARD ?>">
-  <h2 class="mb-3 text-lg font-bold">📣 2. Connect Meta (Facebook) <?= $metaReady ? '<span class="rounded-full bg-green-100 px-2 text-xs text-emerald-300">Connected</span>' : '' ?></h2>
+  <h2 class="mb-3 text-sm font-semibold sm:text-base">2. Connect Meta (Facebook) <?= $metaReady ? '<span class="rounded-full bg-green-100 px-2 text-xs text-emerald-300">Connected</span>' : '' ?></h2>
   <form method="post" class="grid gap-4 sm:grid-cols-2" autocomplete="off">
     <?= $hidden ?><input type="hidden" name="action" value="save">
     <label class="block text-sm font-medium">Meta Pixel ID<input class="<?= UI_INPUT ?>" name="pixel_id" inputmode="numeric" value="<?= e($current['pixel_id']) ?>"></label>
@@ -106,7 +106,7 @@ $secretField = static function (string $key, string $label) use ($current): void
 </section>
 
 <section class="<?= UI_CARD ?>">
-  <h2 class="text-lg font-bold">🧪 3. Test connection</h2>
+  <h2 class="text-sm font-semibold sm:text-base">3. Test connection</h2>
   <p class="mb-3 text-sm text-slate-400">Sends a fake ₹499 <?= $gatewayName ?> webhook to this project and shows Meta's reply. No money is involved.</p>
   <form method="post" class="space-y-2">
     <?= $hidden ?><input type="hidden" name="action" value="test">

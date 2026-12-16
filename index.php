@@ -31,7 +31,7 @@ page_header('SkyPayTrack · Payment tracking and Meta Conversions API');
   <section class="grid items-center gap-10 py-12 lg:grid-cols-2 lg:py-20">
     <div>
       <p class="inline-block rounded-full border border-cyan-400/30 bg-cyan-400/10 px-3 py-1 text-xs font-semibold text-cyan-200">Cashfree · Razorpay · Meta Conversions API</p>
-      <h1 class="mt-5 text-4xl font-extrabold leading-tight text-white sm:text-5xl">Every payment tracked. <span class="bg-gradient-to-r from-cyan-300 to-violet-400 bg-clip-text text-transparent">Every sale sent to Meta.</span></h1>
+      <h1 class="mt-5 text-4xl font-extrabold leading-tight text-white sm:text-5xl">Every payment tracked. <span class="text-[#4da3ff]">Every sale sent to Meta.</span></h1>
       <p class="mt-5 max-w-xl text-lg text-slate-300">Connect your payment gateway once. SkyPayTrack sends each successful payment to your Meta Pixel as a Purchase, server to server, and shows your sales in one clean dashboard.</p>
       <div class="mt-8 flex flex-wrap gap-3">
         <a class="<?= UI_BTN ?> px-6 py-3" href="<?= $ctaLink ?>"><?= $ctaText ?> →</a>
@@ -46,7 +46,7 @@ page_header('SkyPayTrack · Payment tracking and Meta Conversions API');
       </div>
       <div class="mt-5 flex h-32 items-end gap-2">
         <?php foreach ([35, 52, 44, 68, 58, 80, 72, 100] as $h): ?>
-          <div class="flex-1 rounded-t-lg bg-gradient-to-t from-blue-600 to-cyan-300" style="height: <?= $h ?>%"></div>
+          <div class="flex-1 rounded-t-lg bg-[#0b63ce]" style="height: <?= $h ?>%"></div>
         <?php endforeach; ?>
       </div>
     </div>
@@ -63,7 +63,7 @@ page_header('SkyPayTrack · Payment tracking and Meta Conversions API');
           ['🔁', 'Automatic retry', 'If an event does not reach Meta, it is tried again when new payments arrive.'],
           ['⬇️', 'CSV reports', 'Download payment lists and day-wise totals for Excel or Google Sheets.'],
       ] as [$emoji, $title, $text]): ?>
-        <div class="<?= UI_CARD ?>"><p class="text-2xl"><?= $emoji ?></p><h3 class="mt-3 font-bold text-white"><?= $title ?></h3><p class="mt-1 text-sm text-slate-300"><?= $text ?></p></div>
+        <div class="<?= UI_CARD ?>"><h3 class="font-semibold text-white"><?= $title ?></h3><p class="mt-1 text-sm text-slate-300"><?= $text ?></p></div>
       <?php endforeach; ?>
     </div>
   </section>
@@ -72,12 +72,12 @@ page_header('SkyPayTrack · Payment tracking and Meta Conversions API');
     <h2 class="text-center text-2xl font-bold text-white sm:text-3xl">Live in 3 steps</h2>
     <ol class="mt-8 grid gap-4 md:grid-cols-3">
       <?php foreach ([['Create a project', 'Sign up and name your website or business.'], ['Connect', 'Paste your webhook URL into Cashfree or Razorpay, and add your Meta Pixel ID and token.'], ['Track', 'Payments appear on your dashboard and go to Meta as Purchase events.']] as $i => [$title, $text]): ?>
-        <li class="<?= UI_CARD ?>"><span class="flex h-10 w-10 items-center justify-center rounded-full bg-gradient-to-br from-blue-600 to-cyan-400 font-bold text-white"><?= $i + 1 ?></span><h3 class="mt-3 font-bold text-white"><?= $title ?></h3><p class="mt-1 text-sm text-slate-300"><?= $text ?></p></li>
+        <li class="<?= UI_CARD ?>"><span class="flex h-10 w-10 items-center justify-center rounded-full bg-[#0b63ce] font-bold text-white"><?= $i + 1 ?></span><h3 class="mt-3 font-bold text-white"><?= $title ?></h3><p class="mt-1 text-sm text-slate-300"><?= $text ?></p></li>
       <?php endforeach; ?>
     </ol>
   </section>
 
-  <section class="my-10 rounded-[2rem] border border-white/10 bg-gradient-to-r from-blue-600/30 to-violet-600/30 p-8 text-center sm:p-12">
+  <section class="my-10 rounded-[2rem] border border-white/10 bg-[#111827] p-8 text-center sm:p-12">
     <h2 class="text-2xl font-bold text-white sm:text-3xl">Start tracking your payments today</h2>
     <a class="<?= UI_BTN ?> mt-6 px-6 py-3" href="<?= $ctaLink ?>"><?= $ctaText ?> →</a>
   </section>
